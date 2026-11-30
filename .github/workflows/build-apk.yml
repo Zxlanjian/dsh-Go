@@ -33,7 +33,8 @@ jobs:
         run: sudo -n env REQUIRE_PRIVILEGED=1 bash runtime/tests/kernel-chroot/run.sh
 
   apk:
-    needs: kernel-smoke
+    # Runs alongside kernel-smoke: the smoke test guards the launcher, but it is not a
+    # prerequisite for building the APK, and waiting for it adds wall-clock time.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -110,6 +111,13 @@ jobs:
         with:
           path: runtime/.cache
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Cache the Android NDK
+        id: ndk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ env.ANDROID_HOME }}/ndk
+          key: ndk-${{ hashFiles('runtime/tawcroot/source.json', 'runtime/kernel-chroot/source.json') }}
 
       - name: Build the tawcroot launcher (user-space chroot / PRoot alternative)
         run: |

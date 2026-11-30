@@ -213,7 +213,13 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   }
 
   void _focusChanged() {
-    if (widget.focusNode?.hasFocus ?? false) _keyboardDown = false;
+    final focused = widget.focusNode?.hasFocus ?? false;
+    if (focused) _keyboardDown = false;
+    if (!focused) {
+      // Collapsed: leave the caret at the end of the draft, ready for the next tap.
+      final text = widget.controller.text;
+      widget.controller.selection = TextSelection.collapsed(offset: text.length);
+    }
     _syncOpen();
   }
 
@@ -248,6 +254,74 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     if (!widget.connected || !widget.sessionReady || widget.busy || widget.stopping) return;
     Feel.press();
     widget.onStop();
+  }
+
+  /// Full-screen editor: a separate buffer over the same draft, so the compact field and
+  /// the full-screen field never share one controller. Closing writes it back and keeps
+  /// the caret at the end.
+  Future<void> _openFullscreen() async {
+    final draft = widget.controller.text;
+    final full = TextEditingController(text: draft)
+      ..selection = TextSelection.collapsed(offset: draft.length);
+    final fullFocus = FocusNode();
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      useSafeArea: false,
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    key: const ValueKey('composer-fullscreen-close'),
+                    tooltip: MaterialLocalizations.of(dialogContext).closeButtonTooltip,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    key: const ValueKey('composer-fullscreen-done'),
+                    icon: const Icon(Icons.check),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: TextField(
+                    controller: full,
+                    focusNode: fullFocus,
+                    autofocus: true,
+                    expands: true,
+                    maxLines: null,
+                    minLines: null,
+                    textAlignVertical: TextAlignVertical.top,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    cursorColor: Theme.of(dialogContext).colorScheme.onSurface,
+                    cursorWidth: 1.2,
+                    decoration: const InputDecoration(border: InputBorder.none),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final text = full.text;
+    full.dispose();
+    fullFocus.dispose();
+    if (!mounted) return;
+    widget.controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    widget.focusNode?.requestFocus();
   }
 
   /// Hardware keyboards: Ctrl/⌘+Enter sends; optionally plain Enter does too.
@@ -568,6 +642,18 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          SizedBox(
+                            width: _keySize,
+                            height: _keySize,
+                            child: IconButton(
+                              key: const ValueKey('composer-fullscreen'),
+                              padding: EdgeInsets.zero,
+                              iconSize: 20,
+                              icon: const Icon(Icons.fullscreen),
+                              onPressed: _openFullscreen,
+                            ),
+                          ),
+                          const SizedBox(width: _keyGap),
                           if (accessory != null) ...[accessory, const SizedBox(width: _keyGap)],
                           sendKey,
                         ],
