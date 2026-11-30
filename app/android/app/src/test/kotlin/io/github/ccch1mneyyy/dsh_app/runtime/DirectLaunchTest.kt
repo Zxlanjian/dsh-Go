@@ -88,7 +88,7 @@ class DirectLaunchTest {
     }
 
     @Test fun tawcrootIsTheDefaultWhereAvailableUnlessDirectChosen() {
-        // A fresh install/upgrader with no explicit choice: tawcroot (chroot semantics) is on.
+        // A fresh install/upgrader with no explicit choice: tawcroot (user-space chroot emulation, PRoot alternative) is on.
         assertTrue(DirectLaunch.tawcDefaultSaved(available = true, directSaved = false))
         // A build without tawcroot, or a phone below Android 10: PRoot stays the default.
         assertFalse(DirectLaunch.tawcDefaultSaved(available = false, directSaved = false))

@@ -289,6 +289,18 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
             ),
           ],
         ),
+        if (!ohos && !wordsForIos)
+          SettingsSection(
+            footer: Text(l10n.miIslandFooter),
+            children: [
+              SettingsSwitchTile(
+                title: l10n.miIslandTitle,
+                subtitle: l10n.miIslandSubtitle,
+                value: prefs.miIsland,
+                onChanged: on ? (v) => unawaited(notifier.setMiIsland(v)) : null,
+              ),
+            ],
+          ),
         SettingsSection(
           title: l10n.pluginsSystemSettings,
           // Android posts a public version for the lock screen; here the real text goes to the system.

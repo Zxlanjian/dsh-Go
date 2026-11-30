@@ -192,7 +192,7 @@ Installation requires Android 8.0 (API 26) or later. The **arm64** package on th
 
 A remote-only setup does not need a local runtime on the phone. Phone control works with the local engine outside safe mode and requires permissions such as Accessibility, as explained in the app. Non-disruptive mode additionally requires Android 14 or later and Shizuku or self-ADB. Follow the [user guide](docs/guide/README.md) for setup.
 
-The local engine runs under tawcroot by default — a chroot-semantics container launch (seccomp path translation, not kernel chroot) that starts faster and makes package installs and apt faster too; if it can't start on a device, the app falls back to compatible PRoot startup on its own. Direct startup is off by default in Developer options, and only one of it and tawcroot can be on. See [Troubleshooting](docs/guide/en/11-faq.md) for compatibility and fallback behavior. The current Android build targets APK sideloading, not Google Play distribution.
+The local engine runs under tawcroot by default — a user-space chroot emulation that works without root (using seccomp), a fast high-performance alternative to PRoot that starts faster and makes package installs and apt faster too; if it can't start on a device, the app falls back to compatible PRoot startup on its own. Direct startup is off by default in Developer options, and only one of it and tawcroot can be on. See [Troubleshooting](docs/guide/en/11-faq.md) for compatibility and fallback behavior. The current Android build targets APK sideloading, not Google Play distribution.
 
 ## Data and permissions
 

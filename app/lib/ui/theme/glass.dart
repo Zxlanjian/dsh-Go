@@ -120,7 +120,7 @@ class GlassSurface extends StatelessWidget {
     final shape = _shape;
     final textDirection = Directionality.maybeOf(context);
 
-    Widget content = child ?? const SizedBox.shrink();
+    Widget content = RepaintBoundary(child: child ?? const SizedBox.shrink());
     if (padding != null) content = Padding(padding: padding!, child: content);
     if (onTap != null || onLongPress != null) {
       // Press feedback on the content, not the glass: scaling a surface that
@@ -176,10 +176,18 @@ class GlassSurface extends StatelessWidget {
     return ClipRSuperellipse(borderRadius: _radius, child: child);
   }
 
+  // One filter per (sigma, saturation): rebuilding it on every glass rebuild
+  // hands BackdropFilter a new config each time, making it tear down and
+  // rebuild its GPU sampling layer. Reuse keeps it stable while typing or while
+  // a glass animates; there are only a handful of distinct values.
+  static final Map<(double, double), ImageFilterConfig> _filters = {};
+
   static ImageFilterConfig _filterFor(double sigma, double saturation) {
-    final blur = ImageFilterConfig.blur(sigmaX: sigma, sigmaY: sigma, bounded: true);
-    if (saturation == 1) return blur;
-    return ImageFilterConfig.compose(outer: ImageFilterConfig(ColorFilter.matrix(_saturate(saturation))), inner: blur);
+    return _filters.putIfAbsent((sigma, saturation), () {
+      final blur = ImageFilterConfig.blur(sigmaX: sigma, sigmaY: sigma, bounded: true);
+      if (saturation == 1) return blur;
+      return ImageFilterConfig.compose(outer: ImageFilterConfig(ColorFilter.matrix(_saturate(saturation))), inner: blur);
+    });
   }
 
   /// 保亮度的饱和度矩阵(Rec. 709 权重)。
@@ -212,12 +220,25 @@ class _GlassEdgePainter extends CustomPainter {
   final Color rim;
   final TextDirection? textDirection;
 
+  // The outline path only changes with the size (or the hairline width). A
+  // text field's caret blink repaints this painter without rebuilding the
+  // glass, so building the (multi-segment) superellipse path every time would
+  // run on every blink; keep it.
+  Size _pathSize = Size.zero;
+  double _pathWidth = 0;
+  Path? _path;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
     final width = math.max(hairlineWidth, 0.5);
-    final path = shape.getOuterPath(rect.deflate(width / 2), textDirection: textDirection);
+    if (_path == null || _pathSize != size || _pathWidth != width) {
+      _path = shape.getOuterPath(rect.deflate(width / 2), textDirection: textDirection);
+      _pathSize = size;
+      _pathWidth = width;
+    }
+    final path = _path!;
     if (hairline.a > 0) {
       canvas.drawPath(
         path,
@@ -258,25 +279,39 @@ class _GlassShadowPainter extends CustomPainter {
   final List<BoxShadow> shadows;
   final TextDirection? textDirection;
 
+  // Same idea as the edge painter: the shape's paths and the shadow paints only
+  // change with the size, so a content repaint (a typing caret, a streaming
+  // label) reuses them instead of rebuilding the superellipse outline and its
+  // offset copies each time.
+  Size _pathSize = Size.zero;
+  Path? _outside;
+  List<Path> _shadowPaths = const [];
+  List<Paint> _shadowPaints = const [];
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final rect = Offset.zero & size;
-    var extent = 0.0;
-    for (final s in shadows) {
-      extent = math.max(extent, s.blurRadius * 2 + s.spreadRadius.abs() + s.offset.distance);
+    if (_outside == null || _pathSize != size) {
+      final rect = Offset.zero & size;
+      var extent = 0.0;
+      for (final s in shadows) {
+        extent = math.max(extent, s.blurRadius * 2 + s.spreadRadius.abs() + s.offset.distance);
+      }
+      _outside = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(rect.inflate(extent + 2))
+        ..addPath(shape.getOuterPath(rect, textDirection: textDirection), Offset.zero);
+      _shadowPaths = [
+        for (final s in shadows)
+          shape.getOuterPath(rect.shift(s.offset).inflate(s.spreadRadius), textDirection: textDirection),
+      ];
+      _shadowPaints = [for (final s in shadows) s.toPaint()];
+      _pathSize = size;
     }
-    final outside = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(rect.inflate(extent + 2))
-      ..addPath(shape.getOuterPath(rect, textDirection: textDirection), Offset.zero);
     canvas.save();
-    canvas.clipPath(outside);
-    for (final s in shadows) {
-      canvas.drawPath(
-        shape.getOuterPath(rect.shift(s.offset).inflate(s.spreadRadius), textDirection: textDirection),
-        s.toPaint(),
-      );
+    canvas.clipPath(_outside!);
+    for (var i = 0; i < _shadowPaths.length; i++) {
+      canvas.drawPath(_shadowPaths[i], _shadowPaints[i]);
     }
     canvas.restore();
   }

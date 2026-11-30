@@ -41,10 +41,13 @@ final liveActivityProvider = Provider<LiveActivity?>((ref) {
 /// activity and the pet whose pictures it uses.
 final livePushProvider = Provider<LivePush>((ref) {
   final enabled = ref.watch(notifyPrefsProvider.select((p) => p.enabled && p.live));
+  // The 小米岛样式 (lib/notify/mi_island.dart) may be the only island on: feed it the activity
+  // even with the live activity switched off, so the two can be mutually exclusive but both work.
+  final islandContent = ref.watch(notifyPrefsProvider.select((p) => p.enabled && (p.live || p.miIsland)));
   return LivePush(
     enabled: enabled,
     packId: ref.watch(petStateProvider.select((s) => s.packId == noPetId ? null : s.packId)),
-    activity: enabled ? ref.watch(liveActivityProvider) : null,
+    activity: islandContent ? ref.watch(liveActivityProvider) : null,
   );
 });
 

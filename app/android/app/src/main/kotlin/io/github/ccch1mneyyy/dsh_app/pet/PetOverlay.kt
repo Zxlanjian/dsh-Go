@@ -109,6 +109,8 @@ internal object PetOverlay {
     private const val MENU_MS = 8_000L
     private const val TARGET_DP = 56f
     private const val TARGET_GAP_DP = 28f
+    /** A poke's one-time tip stays this long before it fades out. */
+    private const val HINT_MS = 2_200L
     private const val CHANNEL_OPEN = "dsh-pet-open"
     private const val NOTICE_ID = 3091
     /** An answer key takes touches this long after its bubble shows (as phone control's prompt). */
@@ -186,6 +188,8 @@ internal object PetOverlay {
     private val capture = PetCaptureState()
     private var target: DismissTargetView? = null
     private var targetCenter: WindowPos? = null
+    private var hintView: TapHintView? = null
+    private var hintHide: Runnable? = null
     private var dock = Dock.DEFAULT
     private var dimmed = false
     private var dragStart: WindowPos? = null
@@ -1114,6 +1118,7 @@ internal object PetOverlay {
         removeAsk()
         removeBubble()
         removeTarget()
+        removeHint()
         petView?.let { remove(it) }
         petView = null
         petTicket = null
@@ -1292,6 +1297,7 @@ internal object PetOverlay {
             machine.onTouch(now())
             dismissMenu()
             removeBubble()
+            removeHint()
             showTarget()
             react("drag", loop = true, random = false)
             startLoop()
@@ -1372,9 +1378,8 @@ internal object PetOverlay {
             companionView?.tap(x, y) ?: react(if (leftHalf) "tapLeft" else "tapRight", loop = false)
             // One tap used to open the conversation: say where that went, a few times.
             val told = prefs.getInt(K_TAP_HINTS, 0)
-            if (told < TAP_HINTS) {
+            if (told < TAP_HINTS && showTapHint()) {
                 prefs.edit().putInt(K_TAP_HINTS, told + 1).apply()
-                Toast.makeText(app, AppStrings.get(app, R.string.pet_tap_hint), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -1508,6 +1513,75 @@ internal object PetOverlay {
         targetCenter = null
     }
 
+    // ---- poke tip -------------------------------------------------------------------------------
+
+    /**
+     * The one-time 「连点两下打开对话」 on a poke: a glass capsule over the pet (where a bubble would
+     * go, [bubblePlace]), fading and scaling in, gone after [HINT_MS]. Returns whether it showed, so
+     * the 「first three」 counter only moves when the tip was actually seen.
+     */
+    private fun showTapHint(): Boolean {
+        val ctx = hostContext ?: return false
+        val manager = wm ?: return false
+        val ticket = windows.claim(OverlayWindowOwner.Role.HINT) ?: return false
+        val view = TapHintView(ctx, AppStrings.get(app, R.string.pet_tap_hint))
+        try {
+            val (cw, ch) = view.measureCard()
+            val place = bubblePlace(cw to ch, 0) ?: run { windows.remove(ticket); return false }
+            val s = view.shadePx
+            val params = baseParams(place.w + 2 * s, place.h + 2 * s, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).apply {
+                x = place.pos.x - s
+                y = place.pos.y - s
+            }
+            hintView = view
+            if (!installWindow(ticket, view, manager, params)) {
+                hintView = null
+                return false
+            }
+            if (animationsOn()) {
+                // Grows out of the side nearest the pet (the card's bottom edge here).
+                view.alpha = 0f
+                view.scaleX = 0.92f
+                view.scaleY = 0.92f
+                view.pivotX = (s + place.w / 2f)
+                view.pivotY = (s + place.h).toFloat()
+                view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(easing).start()
+            }
+            val hide = Runnable { hideTapHint() }
+            hintHide = hide
+            main.postDelayed(hide, HINT_MS)
+            return true
+        } catch (e: Exception) {
+            Log.w(TAG, "tap hint add failed", e)
+            hintView = null
+            runCatching { windows.remove(ticket) }
+            return false
+        }
+    }
+
+    private fun hideTapHint() {
+        val view = hintView ?: return
+        hintHide?.let { main.removeCallbacks(it) }
+        hintHide = null
+        if (animationsOn()) {
+            view.animate().alpha(0f).scaleX(0.95f).scaleY(0.95f).setDuration(140).withEndAction {
+                if (hintView === view) removeHint()
+            }.start()
+        } else {
+            removeHint()
+        }
+    }
+
+    private fun removeHint() {
+        hintHide?.let { main.removeCallbacks(it) }
+        hintHide = null
+        hintView?.let {
+            it.animate().cancel()
+            remove(it)
+        }
+        hintView = null
+    }
+
     // ---- bubble ---------------------------------------------------------------------------------
 
     private fun showBubble(b: PetBubble?) {
@@ -1516,6 +1590,8 @@ internal object PetOverlay {
             return
         }
         val ctx = hostContext ?: return
+        // A real bubble and the poke tip would sit in the same place: the bubble wins.
+        if (hintView != null) removeHint()
         val current = bubbleView
         if (bubbleId == b.id && current != null && alive(windowTickets[current])) {
             // The same reply, further along: new words in place, no new window or entrance.

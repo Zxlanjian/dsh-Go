@@ -598,11 +598,25 @@ class RenderDockStack extends RenderBox
         place(context, offset);
       } else {
         final o = data.offset;
+        final bottom = o.dy + clip * data.scale;
+        final depth = data.depth ?? 0;
+        // A card peeking above the front one (depth > 0) shows only its own top
+        // strip, so clip to the card's own drawn width and top. Otherwise its
+        // chrome shadow (blur 24, offset y+8) spills above and beside the strip
+        // as a detached, nearly square light block that reads as a misaligned
+        // overlay. The front card (clipHeight null) keeps its soft, corner-
+        // following shadow; the accessory (depth < 0) sits beside the front card
+        // and may still spill.
+        final double centerX = o.dx + child.size.width / 2;
+        final double halfDrawn = child.size.width * data.scale / 2;
+        final Rect rect = depth > 0
+            ? Rect.fromLTRB(centerX - halfDrawn, o.dy, centerX + halfDrawn, bottom)
+            // Sideways the glass's shadow may spill; downwards nothing passes the front card.
+            : Rect.fromLTRB(-size.width, o.dy - size.height, size.width * 2, bottom);
         data.clipHandle.layer = context.pushClipRect(
           needsCompositing,
           offset,
-          // Sideways the glass's shadow may spill; downwards nothing passes the front card.
-          Rect.fromLTRB(-size.width, o.dy - size.height, size.width * 2, o.dy + clip * data.scale),
+          rect,
           place,
           oldLayer: data.clipHandle.layer,
         );

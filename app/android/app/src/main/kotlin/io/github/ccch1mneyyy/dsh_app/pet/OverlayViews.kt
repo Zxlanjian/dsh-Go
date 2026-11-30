@@ -4,10 +4,12 @@ import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
 import io.github.ccch1mneyyy.dsh_app.R
 import io.github.ccch1mneyyy.dsh_app.phone.PromptInputPolicy
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.InjectGuard
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -24,6 +26,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.animation.PathInterpolator
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -417,32 +420,137 @@ internal class GuardedButton(context: Context, private val armedAt: Long) : Text
     }
 }
 
-/** The 「×」 at the bottom middle while dragging; [setArmed] grows it when the pet is over it. */
+/**
+ * The 「×」 at the bottom middle while dragging (docs/design/pets.md §2.7): a glass disc in the
+ * app's surface colours, its quiet ink × inside. When the pet is over it ([setArmed]) it eases
+ * larger and warms to the app's danger red with a white ×, so the drop reads as 「let go to put
+ * her away」. The 「over it」 judgement stays the caller's ([EdgeSnap.overDismiss]); only the look,
+ * size and colour are animated here.
+ */
 internal class DismissTargetView(context: Context) : View(context) {
     private val palette = OverlayPalette.of(context)
-    private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.fill; style = Paint.Style.FILL }
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.stroke; style = Paint.Style.STROKE; strokeWidth = context.dp(1f).coerceAtLeast(1).toFloat()
-    }
+    private val density = resources.displayMetrics.density
+    private val strokeW = context.dp(1f).coerceAtLeast(1).toFloat()
+    private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = strokeW }
     private val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.ink; style = Paint.Style.STROKE; strokeWidth = context.dp(2f).toFloat(); strokeCap = Paint.Cap.ROUND
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = 2f * density
     }
+    private var arm = 0f
+    private var anim: ValueAnimator? = null
+
     var armed = false
         private set
 
     fun setArmed(on: Boolean) {
         if (on == armed) return
         armed = on
-        animate().scaleX(if (on) 1.2f else 1f).scaleY(if (on) 1.2f else 1f).setDuration(120).start()
+        anim?.cancel()
+        val a = ValueAnimator.ofFloat(arm, if (on) 1f else 0f)
+        a.duration = 150
+        a.interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+        a.addUpdateListener { v ->
+            arm = v.animatedValue as Float
+            invalidate()
+        }
+        anim = a
+        a.start()
     }
 
     override fun onDraw(canvas: Canvas) {
         val c = width / 2f
-        val r = c / 1.2f - ring.strokeWidth
-        canvas.drawCircle(c, c, r, disc)
-        canvas.drawCircle(c, c, r, ring)
-        val a = r * 0.36f
+        // The window is 1.2× the rest disc, so growing to [arm] leaves the drawn disc inside it.
+        val base = c / 1.2f - strokeW
+        val scale = 1f + 0.18f * arm
+        canvas.save()
+        canvas.scale(scale, scale, c, c)
+        disc.shader = LinearGradient(0f, c - base, 0f, c + base, palette.surfaceTop, palette.surfaceBottom, Shader.TileMode.CLAMP)
+        disc.alpha = 255
+        canvas.drawCircle(c, c, base, disc)
+        if (arm > 0f) {
+            tint.color = palette.danger
+            tint.alpha = (arm * 235).toInt()
+            canvas.drawCircle(c, c, base, tint)
+        }
+        rim.color = mix(palette.stroke, palette.danger, arm)
+        canvas.drawCircle(c, c, base, rim)
+        cross.color = mix(palette.ink, 0xFFFFFFFF.toInt(), arm)
+        cross.strokeWidth = (2f + 0.6f * arm) * density
+        val a = base * (0.34f + 0.05f * arm)
         canvas.drawLine(c - a, c - a, c + a, c + a, cross)
         canvas.drawLine(c - a, c + a, c + a, c - a, cross)
+        canvas.restore()
+    }
+
+    private fun mix(from: Int, to: Int, t: Float): Int {
+        val f = t.coerceIn(0f, 1f)
+        return Color.argb(
+            (Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * f).toInt(),
+            (Color.red(from) + (Color.red(to) - Color.red(from)) * f).toInt(),
+            (Color.green(from) + (Color.green(to) - Color.green(from)) * f).toInt(),
+            (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * f).toInt(),
+        )
+    }
+}
+
+/**
+ * The one-time poke tip (「连点两下打开对话」): the bubble's glass card with no tail, drawn by
+ * [BubbleBackground], in place of the platform Toast so it wears the app's surface, radius and
+ * ink rather than the system's grey. It never takes touches. [measureCard] gives the card size;
+ * [shadePx] is the shadow room the caller adds round the window.
+ */
+@SuppressLint("ViewConstructor")
+internal class TapHintView(context: Context, line: String) : LinearLayout(context) {
+    private val palette = OverlayPalette.of(context)
+    private val bg = BubbleBackground(
+        palette,
+        radius = context.dp(14f).toFloat(),
+        tailW = 0f,
+        tailH = 0f,
+        strokeW = context.dp(1f).coerceAtLeast(1).toFloat(),
+        shade = context.dp(SHADE_DP).toFloat(),
+    ).apply { tail = null }
+    private val padH = context.dp(14f)
+    private val padV = context.dp(9f)
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = bg
+        addView(
+            TextView(context).apply {
+                textSize = 14f
+                setTextColor(palette.ink)
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                text = line
+            },
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+        )
+        val s = shadePx
+        setPadding(s + padH, s + padV, s + padH, s + padV)
+        contentDescription = line
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+
+    /** The room the shadow falls into, round the card on every side. */
+    val shadePx: Int get() = bg.shade.toInt()
+
+    /** The card's size, the shadow left out, within a 240 dp line. */
+    fun measureCard(): Pair<Int, Int> {
+        val s = 2 * shadePx
+        measure(
+            MeasureSpec.makeMeasureSpec(context.dp(240f) + s, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        return (measuredWidth - s) to (measuredHeight - s)
+    }
+
+    companion object {
+        /** The card's shadow falls this far round it. */
+        const val SHADE_DP = 8f
     }
 }

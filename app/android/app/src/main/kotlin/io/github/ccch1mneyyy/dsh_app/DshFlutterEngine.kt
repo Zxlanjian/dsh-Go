@@ -7,6 +7,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import io.github.ccch1mneyyy.dsh_app.files.FilesPlugin
 import io.github.ccch1mneyyy.dsh_app.links.LinksPlugin
+import io.github.ccch1mneyyy.dsh_app.notify.MiIslandPlugin
 import io.github.ccch1mneyyy.dsh_app.notify.NotifyPlugin
 import io.github.ccch1mneyyy.dsh_app.phone.PhonePlugin
 import io.github.ccch1mneyyy.dsh_app.remote.RemoteBackgroundService
@@ -30,6 +31,7 @@ object DshFlutterEngine {
             engine.plugins.add(runtime)
             engine.plugins.add(PhonePlugin())
             engine.plugins.add(NotifyPlugin())
+            engine.plugins.add(MiIslandPlugin())
             engine.plugins.add(FilesPlugin())
             engine.plugins.add(LinksPlugin())
             engine.plugins.add(UpdatePlugin())

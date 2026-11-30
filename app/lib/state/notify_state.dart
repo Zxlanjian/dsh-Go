@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../notify/chat_alerts.dart';
 import '../notify/answer_native_request.dart';
 import '../notify/notify_channel.dart';
+import '../notify/mi_island.dart';
 import '../phone/phone_channel.dart';
 import '../phone/phone_approval.dart';
 import '../companion/companion_state.dart';
@@ -39,6 +40,7 @@ class NotifyPrefs {
     this.approval = true,
     this.question = true,
     this.live = true,
+    this.miIsland = false,
     this.loaded = false,
   });
 
@@ -58,6 +60,10 @@ class NotifyPrefs {
 
   /// 实时活动: the status bar chip / island while DSH works (lib/notify/live_activity.dart).
   final bool live;
+
+  /// 小米岛样式 (HyperOS focus notification, lib/notify/mi_island.dart): an optional second
+  /// island path on top of the live activity. Off by default; keep only one of the two on.
+  final bool miIsland;
   final bool loaded;
 
   bool allows(AlertKind kind) =>
@@ -76,6 +82,7 @@ class NotifyPrefs {
     bool? approval,
     bool? question,
     bool? live,
+    bool? miIsland,
     bool? loaded,
   }) => NotifyPrefs(
     enabled: enabled ?? this.enabled,
@@ -84,6 +91,7 @@ class NotifyPrefs {
     approval: approval ?? this.approval,
     question: question ?? this.question,
     live: live ?? this.live,
+    miIsland: miIsland ?? this.miIsland,
     loaded: loaded ?? this.loaded,
   );
 }
@@ -96,6 +104,7 @@ class NotifyPrefsController extends Notifier<NotifyPrefs> {
     approval: 'notify_approval',
     question: 'notify_question',
     live: 'notify_live',
+    miIsland: 'notify_mi_island',
   );
 
   late Future<void> _loaded;
@@ -116,11 +125,14 @@ class NotifyPrefsController extends Notifier<NotifyPrefs> {
         approval: prefs.getBool(_keys.approval) ?? true,
         question: prefs.getBool(_keys.question) ?? true,
         live: prefs.getBool(_keys.live) ?? true,
+        miIsland: prefs.getBool(_keys.miIsland) ?? false,
         loaded: true,
       );
+      MiIsland.enabled = state.miIsland;
     } catch (_) {
       // No preferences backend (tests): defaults, all on.
       state = state.copyWith(loaded: true);
+      MiIsland.enabled = state.miIsland;
     }
   }
 
@@ -142,6 +154,14 @@ class NotifyPrefsController extends Notifier<NotifyPrefs> {
   Future<void> setApproval(bool v) => _save(_keys.approval, v, (s) => s.copyWith(approval: v));
   Future<void> setQuestion(bool v) => _save(_keys.question, v, (s) => s.copyWith(question: v));
   Future<void> setLive(bool v) => _save(_keys.live, v, (s) => s.copyWith(live: v));
+
+  /// 小米岛样式: also mirrors the value into [MiIsland.enabled] (the live push checks it).
+  Future<void> setMiIsland(bool v) async {
+    await _save(_keys.miIsland, v, (s) => s.copyWith(miIsland: v));
+    MiIsland.enabled = v;
+    // Turning it off: drop the island notification it may have posted.
+    if (!v) unawaited(MiIsland.hide('dsh-run'));
+  }
 }
 
 final notifyPrefsProvider = NotifierProvider<NotifyPrefsController, NotifyPrefs>(NotifyPrefsController.new);

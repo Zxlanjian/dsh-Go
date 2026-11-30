@@ -41,10 +41,11 @@ object DirectLaunch {
     }
 
     /**
-     * Whether tawcroot — the chroot-semantics launch — is the default. It is on wherever this
-     * build ships it ([available]) and the user has not chosen Direct: the first start, and every
-     * start after, runs tawcroot by default. PRoot stays the failure fallback ([DshProcess]), never
-     * the default. A build without tawcroot, or an explicit Direct choice, keeps PRoot/Direct.
+     * Whether tawcroot — a user-space chroot emulation (seccomp-based, no root; a PRoot
+     * alternative) — is the default. It is on wherever this build ships it ([available]) and the
+     * user has not chosen Direct: the first start, and every start after, runs tawcroot by default.
+     * PRoot stays the failure fallback ([DshProcess]), never the default. A build without tawcroot,
+     * or an explicit Direct choice, keeps PRoot/Direct.
      */
     fun tawcDefaultSaved(available: Boolean, directSaved: Boolean): Boolean = available && !directSaved
 

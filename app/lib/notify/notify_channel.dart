@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../state/hosts_state.dart';
 import 'live_activity.dart';
+import 'mi_island.dart';
 
 /// Whether the system lets DSH's chat notifications through.
 class NotifySystemStatus {
@@ -394,7 +395,12 @@ class NotifyChannel {
   }
 
   /// Tells the live activity what to show (see [LivePush]).
-  Future<void> live(LivePush push) => _call('live', push.toMap());
+  Future<void> live(LivePush push) {
+    // Optional second path: the focus-api 小米通知岛 (off by default, so the real-time
+    // activity and this island don't each post a notification for the same run).
+    if (MiIsland.enabled) unawaited(MiIsland.forwardActivity(activity: push.activity));
+    return _call('live', push.toMap());
+  }
 
   /// [live] on iOS, with what only iOS draws itself (live_activity_state.dart):
   /// the pet's still, the theme's colours, the words on the card.

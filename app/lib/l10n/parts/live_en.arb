@@ -28,5 +28,8 @@
   "liveIosSubtitle": "While DSH works or waits on you: your pet, progress and time in the Dynamic Island and on the lock screen",
   "liveIosFooter": "Needs iOS 16.2 or later. iPhones with a Dynamic Island show it there; other devices only on the lock screen. The lock screen never shows the conversation's title. From iOS 17 you can stop the turn right from the card. Once iOS suspends the app, the card says it has stopped updating.",
   "liveIosUnsupported": "Needs iOS 16.2 or later",
-  "liveIosBlockedText": "Turn on Live Activities in Settings → DSH Go"
+  "liveIosBlockedText": "Turn on Live Activities in Settings → DSH Go",
+  "miIslandTitle": "Xiaomi island style (HyperOS)",
+  "miIslandSubtitle": "Show run progress as a focus-notification island on Xiaomi HyperOS; other phones keep the normal progress notification",
+  "miIslandFooter": "Needs HyperOS 2 or later. Turn off Live activity above to avoid two styles for the same run"
 }

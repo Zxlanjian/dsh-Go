@@ -191,9 +191,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     private fun tawcEngine(): DirectLaunch.Preference {
         val available = tawcEngineUnavailable() == null
         return DirectLaunch.Preference(
-            // tawcroot (chroot semantics) is the default launch where this build can run it: the
-            // first start uses it, and it stays on unless the user chose Direct or turned it off.
-            // PRoot is only the failure fallback for this runtime (K_TAWC_FAILED), not the default.
+            // tawcroot (user-space chroot emulation via seccomp, a PRoot alternative) is the
+            // default launch where this build can run it: the first start uses it, and it stays on
+            // unless the user chose Direct or turned it off. PRoot is only the failure fallback for
+            // this runtime (K_TAWC_FAILED), not the default.
             saved = if (prefs.contains(K_TAWC_ENGINE)) prefs.getBoolean(K_TAWC_ENGINE, false)
                 else DirectLaunch.tawcDefaultSaved(available, prefs.getBoolean(K_DIRECT_ENGINE, false)),
             available = available,

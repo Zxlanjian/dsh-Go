@@ -1,6 +1,8 @@
 package io.github.ccch1mneyyy.dsh_app.media
 
 import android.Manifest
+import android.app.Activity
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -16,6 +18,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -55,7 +58,7 @@ import kotlin.concurrent.thread
  * refused, or photo access refused), `missing` (no such photo), `failed`.
  */
 class MediaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
-    PluginRegistry.RequestPermissionsResultListener {
+    PluginRegistry.RequestPermissionsResultListener, PluginRegistry.ActivityResultListener {
 
     private lateinit var methods: MethodChannel
     private lateinit var context: Context
@@ -63,6 +66,10 @@ class MediaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
     private val permissions = MediaPermissionQueue()
     private val reads = MediaPermissionQueue()
     private val main = Handler(Looper.getMainLooper())
+
+    /** The one in-flight `pickImages` request, if any (the UI is modal, so at most one). */
+    private var pickResult: MethodChannel.Result? = null
+    private var pickLimit = 9
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -78,11 +85,13 @@ class MediaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding
         binding.addRequestPermissionsResultListener(this)
+        binding.addActivityResultListener(this)
     }
 
     /** A rotation: the permission answer still arrives, at the recreated activity. */
     override fun onDetachedFromActivityForConfigChanges() {
         activity?.removeRequestPermissionsResultListener(this)
+        activity?.removeActivityResultListener(this)
         activity = null
     }
 
@@ -90,7 +99,11 @@ class MediaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
 
     override fun onDetachedFromActivity() {
         onDetachedFromActivityForConfigChanges()
-        // The engine outlives the activity: a request left open would never be answered.
+        // The engine outlives the activity: a pick left open would never be answered — treat as cancel.
+        pickResult?.let { pending ->
+            pickResult = null
+            pending.success(emptyList<Map<String, Any?>>())
+        }
         permissions.retire()
         reads.retire()
     }
@@ -99,6 +112,7 @@ class MediaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
         when (call.method) {
             "saveImage" -> saveImage(call, result)
             "saveVideoFile" -> saveVideoFile(call, result)
+            "pickImages" -> pickImages(call, result)
             "openSettings" -> result.success(openSettings())
             "recentPhotos" -> withPhotoAccess(result) { recentPhotos(call.argument<Int>("limit") ?: 20) }
             "readPhoto" -> withPhotoAccess(result) { readPhoto(call.argument<String>("id"), call.argument<Int>("maxEdge") ?: 512) }
@@ -189,6 +203,119 @@ class MediaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
         }
         return mapOf("bytes" to bytes, "width" to upright.width, "height" to upright.height, "mime_type" to "image/jpeg")
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // Pick (完整相册：ACTION_GET_CONTENT，可在全部相册来源里多选)
+
+    /**
+     * Opens the system's full gallery (ACTION_GET_CONTENT: camera roll, screenshots, per-directory
+     * albums, SD card — every source) for a multi-image pick, then returns
+     * `List<{name, mime, path}>`. image_picker's Photo Picker cannot be turned off on Android 16+
+     * (and ACTION_GET_CONTENT sent through its plugin is rerouted to it), so the composer's
+     * 「相册」 goes through this plain activity-result path instead. Each picked image is decoded,
+     * downscaled to [PICK_MAX_EDGE] on the long side and re-encoded (PNG stays PNG, the rest becomes
+     * JPEG [PICK_QUALITY]) into a cache file, keeping the old image_picker budget. Cancel → empty.
+     */
+    private fun pickImages(call: MethodCall, result: MethodChannel.Result) {
+        val host = activity?.activity
+        if (host == null) return result.error("failed", "no activity to pick images", null)
+        if (pickResult != null) return result.error("busy", "an image pick is already open", null)
+        pickResult = result
+        pickLimit = (call.argument<Int>("limit") ?: 9).coerceIn(1, MAX_PICK)
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            host.startActivityForResult(intent, PICK_IMAGES_REQUEST)
+        } catch (e: Exception) {
+            pickResult = null
+            result.error("failed", e.message ?: "cannot open the gallery", null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != PICK_IMAGES_REQUEST) return false
+        val result = pickResult ?: return true
+        pickResult = null
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            result.success(emptyList<Map<String, Any?>>())
+            return true
+        }
+        val uris = ArrayList<Uri>()
+        val clip = data.clipData
+        if (clip != null && clip.itemCount > 0) {
+            for (i in 0 until clip.itemCount) clip.getItemAt(i)?.uri?.let { uris += it }
+        } else {
+            data.data?.let { uris += it }
+        }
+        val chosen = uris.take(pickLimit)
+        if (chosen.isEmpty()) {
+            result.success(emptyList<Map<String, Any?>>())
+            return true
+        }
+        val resolver = context.contentResolver
+        thread(name = "dsh-media-pick", isDaemon = true) {
+            val outcome = runCatching { chosen.mapIndexed { index, uri -> readPickedImage(resolver, uri, index) } }
+            main.post { outcome.fold({ result.success(it) }, { fail(result, it) }) }
+        }
+        return true
+    }
+
+    /** Reads one picked Uri as a downscaled JPEG/PNG cache file described as {name, mime, path}. */
+    private fun readPickedImage(resolver: ContentResolver, uri: Uri, index: Int): Map<String, Any?> {
+        val mime = resolver.getType(uri) ?: "image/*"
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        try {
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        } catch (e: java.io.FileNotFoundException) {
+            throw MediaError("missing", e.message)
+        }
+        var sample = 1
+        while (bounds.outWidth > 0 && bounds.outHeight > 0 &&
+            maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PICK_MAX_EDGE
+        ) {
+            sample *= 2
+        }
+        val decoded = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: throw MediaError("failed", "picked image could not be decoded")
+        val scale = minOf(1.0, PICK_MAX_EDGE.toDouble() / maxOf(decoded.width, decoded.height))
+        val scaled = if (scale < 1.0) {
+            Bitmap.createScaledBitmap(decoded, maxOf(1, (decoded.width * scale).toInt()),
+                maxOf(1, (decoded.height * scale).toInt()), true).also { if (it !== decoded) decoded.recycle() }
+        } else {
+            decoded
+        }
+        // Same EXIF handling as shared / read photos, mirrored orientations included.
+        val turn = ShareImages.upright(Matrix(), ShareImages.orientation(resolver, uri))
+        val upright = if (turn.isIdentity) {
+            scaled
+        } else {
+            Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, turn, true)
+                .also { if (it !== scaled) scaled.recycle() }
+        }
+        val png = mime == "image/png"
+        val outMime = if (png) "image/png" else "image/jpeg"
+        val bytes = ByteArrayOutputStream().use { out ->
+            upright.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, PICK_QUALITY, out)
+            upright.recycle()
+            out.toByteArray()
+        }
+        val rawName = queryDisplayName(resolver, uri) ?: "image_${System.currentTimeMillis()}_$index"
+        val stem = FilesPlugin.safeName(rawName.substringBeforeLast('.', rawName))
+        val name = "$stem.${if (png) "png" else "jpg"}"
+        val dir = File(context.cacheDir, "picked").apply { mkdirs() }
+        val file = writeUnique(dir, name, bytes)
+        return mapOf("name" to file.name, "mime" to outMime, "path" to file.absolutePath)
+    }
+
+    private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    }.getOrNull()
 
     // ---------------------------------------------------------------------------------------------
     // Save
@@ -403,6 +530,14 @@ class MediaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
         private const val ALBUM = "DSH Go"
         private const val STORAGE_REQUEST = 0x5d7
         private const val READ_REQUEST = 0x5d8
+        private const val PICK_IMAGES_REQUEST = 0x5d9
+
+        /** Long-side ceiling and JPEG quality for picked images: the composer's old image_picker budget. */
+        private const val PICK_MAX_EDGE = 2560
+        private const val PICK_QUALITY = 88
+
+        /** DSH accepts at most 20 images inline; a pick never returns more. */
+        private const val MAX_PICK = 20
 
         /** Own the chosen name before writing; another save must choose its own target. */
         internal fun writeUnique(dir: File, name: String, bytes: ByteArray): File =

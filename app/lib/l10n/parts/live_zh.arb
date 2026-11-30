@@ -35,5 +35,8 @@
   "liveIosSubtitle": "干活、等你处理时，在灵动岛和锁屏上显示宠物、进度和用时",
   "liveIosFooter": "需要 iOS 16.2 及以上。有灵动岛的 iPhone 显示在岛上，其他机型只在锁屏上。锁屏上不显示对话标题。iOS 17 起可以在卡片上直接停止这一轮。App 被系统挂起后，卡片会标出「暂停更新」。",
   "liveIosUnsupported": "需要 iOS 16.2 或更高版本",
-  "liveIosBlockedText": "在「设置」→「DSH Go」里打开「实时活动」"
+  "liveIosBlockedText": "在「设置」→「DSH Go」里打开「实时活动」",
+  "miIslandTitle": "小米岛样式（HyperOS）",
+  "miIslandSubtitle": "在小米 HyperOS 上用焦点通知岛显示运行进度；其它机型仍显示普通进度通知",
+  "miIslandFooter": "需要 HyperOS 2 起。开启后可在上方把「实时活动」关掉，避免同一条进度同时出现两种样式"
 }

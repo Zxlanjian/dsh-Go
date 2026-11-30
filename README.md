@@ -193,7 +193,7 @@ DSH Go 提供聊天界面、本机运行环境和远程连接，是基于 [DeepS
 
 仅连接远程主机时，不必在手机上安装本机运行环境。手机操控只对正常模式下的本机引擎开放，需要按界面说明开启无障碍等权限；不打扰模式另外要求 Android 14 及以上，以及 Shizuku 或自连 ADB。首次使用可按[使用指南](docs/guide/README.md)逐项配置。
 
-本机引擎默认用 tawcroot 启动——这是基于 seccomp 路径翻译的 chroot 语义容器启动（不是内核 chroot）：启动更快，装包和 apt 也更快；某台设备上起不来时会自动退回 PRoot 兼容启动。开发者选项中的直接启动默认关闭，tawcroot 与它二选一。兼容性和回退细节见[常见问题](docs/guide/zh/11-faq.md)。当前 Android 构建以 APK 侧载为目标，不是 Google Play 发布配置。
+本机引擎默认用 tawcroot 启动——这是在无 root 权限下用 seccomp 在用户空间模拟 chroot 的高性能工具，可看作 PRoot 的替代：启动更快，装包和 apt 也更快；某台设备上起不来时会自动退回 PRoot 兼容启动。开发者选项中的直接启动默认关闭，tawcroot 与它二选一。兼容性和回退细节见[常见问题](docs/guide/zh/11-faq.md)。当前 Android 构建以 APK 侧载为目标，不是 Google Play 发布配置。
 
 ## 数据与权限
 

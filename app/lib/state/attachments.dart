@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../l10n/l10n.dart';
+import '../media/gallery.dart' show MediaChannel;
 import 'attachment_files_ohos.dart';
 import 'connection_state.dart';
 
@@ -149,15 +150,16 @@ class DeviceAttachmentPicker implements AttachmentPicker {
 
   @override
   Future<List<DraftAttachment>> pickImages({required int limit}) async {
-    // 相册入口应打开系统完整图库（ACTION_GET_CONTENT：相机、截图、各相册目录、
-    // SD 卡都在内），而不是受限的 Android Photo Picker（PickVisualMedia 只聚合
-    // 它已索引的媒体、没有相册分类）。image_picker_android 的
-    // `useAndroidPhotoPicker` 开关控制这一点：置 false 即回到完整相册。
-    // 注意：Android 16+ 在平台层强制 Photo Picker（见 image_picker_android
-    // 0.8.13+22 的修复），该开关只在 Android 13–15 上生效。
+    // Android 16+（含 Android 17/API 37）在平台层强制使用 Photo Picker，image_picker 的
+    // `useAndroidPhotoPicker` 关不掉它，且它经插件发的 ACTION_GET_CONTENT 也会被系统改道到
+    // Photo Picker。为打开系统完整相册（相机、截图、各相册目录、SD 卡等全部来源），
+    // Android 改走原生 dsh/media 的 pickImages：原生发 ACTION_GET_CONTENT 多选，自行把每张图
+    // 长边压到 2560、JPEG/PNG 重编码后写入缓存文件，Dart 读回字节组装 DraftAttachment。
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      (ImagePicker.platform as dynamic).useAndroidPhotoPicker = false;
+      final media = await const MediaChannel().pickImages(limit: limit);
+      return [for (final m in media.take(limit)) DraftAttachment.sniff(m.name, m.bytes)];
     }
+    // 其它平台仍走 image_picker（系统相册/图库，行为不变）。
     final picked = await ImagePicker().pickMultiImage(
       maxWidth: _maxSide,
       maxHeight: _maxSide,

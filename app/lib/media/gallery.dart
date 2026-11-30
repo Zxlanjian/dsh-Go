@@ -34,6 +34,52 @@ class MediaChannel {
 
   /// The app's page in system settings (storage was refused for good).
   Future<bool> openSettings() async => await channel.invokeMethod<bool>('openSettings') ?? false;
+
+  /// 打开系统完整相册（Android 的 ACTION_GET_CONTENT，全部相册来源）多选，最多 [limit] 张。
+  ///
+  /// 原生端（`MediaPlugin.pickImages`）已把每张图长边压到 2560、JPEG/PNG 重编码并写入
+  /// cacheDir，返回 `{name, mime, path}` 列表；这里按 path 读出字节后立即删掉临时文件，
+  /// 再交给合成器组装 DraftAttachment。取消返回空列表。
+  Future<List<PickedMedia>> pickImages({required int limit}) async {
+    final raw = await channel.invokeMethod<List<dynamic>>('pickImages', {'limit': limit}) ?? const [];
+    final picked = <PickedMedia>[];
+    for (final item in raw) {
+      final map = (item as Map).cast<String, dynamic>();
+      final path = map['path'] as String?;
+      if (path == null) continue;
+      Uint8List? bytes;
+      try {
+        bytes = await File(path).readAsBytes();
+      } on FileSystemException {
+        bytes = null;
+      } finally {
+        try {
+          await File(path).delete();
+        } on FileSystemException {
+          // Already gone (e.g. cache cleared): nothing to clean up.
+        }
+      }
+      if (bytes == null) continue;
+      picked.add(
+        PickedMedia(
+          name: (map['name'] as String?) ?? 'image',
+          mime: (map['mime'] as String?) ?? 'image/jpeg',
+          bytes: bytes,
+        ),
+      );
+    }
+    return picked;
+  }
+}
+
+/// One image returned from the native full-gallery picker: the composer turns it into a
+/// DraftAttachment by sniffing [bytes].
+class PickedMedia {
+  const PickedMedia({required this.name, required this.mime, required this.bytes});
+
+  final String name;
+  final String mime;
+  final Uint8List bytes;
 }
 
 final mediaChannelProvider = Provider<MediaChannel>((ref) => const MediaChannel());
