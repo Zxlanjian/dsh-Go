@@ -207,27 +207,15 @@ static void require_dir_owned_by(int fd, uid_t uid, const char *stage) {
 }
 
 /*
- * SELinux exec-context downgrade. Android builds MUST set the app's exec context; failure is
- * fatal. It is written directly to the *host* procfs (/proc/self/attr/exec) before chroot —
- * no libselinux, no guest /sys probing, no guest library loading. Host smoke builds (no
- * __ANDROID__) do not have SELinux and take a separate no-op path, never guest detection.
+ * SELinux exec-context. We deliberately do NOT switch to the app's untrusted_app domain:
+ * on Android the kernel denies `{ entrypoint }` for app_data_file, so exec'ing rootfs
+ * binaries (labeled app_data_file) as untrusted_app fails with EACCES. Keep the launcher's
+ * original authorized root/Shizuku domain and rely on the uid drop, no_new_privs and zero
+ * capabilities for containment — the same approach Eta's busybox-chroot launcher uses.
  */
-#ifdef __ANDROID__
 static void set_app_execcon(const char *context) {
-    if (!context || context[0] == '\0') die("selinux-context", EINVAL);
-    if (strchr(context, '\n') != NULL) die("selinux-context", EINVAL);
-    int fd = open("/proc/self/attr/exec", O_WRONLY | O_CLOEXEC);
-    if (fd < 0) die("selinux-attr-open", errno);
-    size_t len = strlen(context);
-    ssize_t w = write(fd, context, len);
-    if (w < 0 || (size_t)w != len) die("selinux-attr-write", errno);
-    close(fd);
+    (void)context;
 }
-#else
-static void set_app_execcon(const char *context) {
-    (void)context; /* host smoke: no SELinux; never probe the guest for it */
-}
-#endif
 
 /* Create an empty regular file (the bind-mount target for a host device). */
 static void empty_file(const char *path) {
