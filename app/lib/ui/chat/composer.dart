@@ -561,13 +561,6 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                   textInputAction: TextInputAction.newline,
                   textCapitalization: TextCapitalization.sentences,
                   style: textStyle,
-                  // Follow the text colour instead of the accent: a full-height accent caret
-                  // reads as a pale block, while the onSurface caret is dark and crisp.
-                  cursorColor: theme.colorScheme.onSurface,
-                  // A caret as tall as the whole line reads as "taking up room"; keep it just
-                  // over the glyph height and a hair thinner than the default.
-                  cursorWidth: 1.2,
-                  cursorHeight: _fontSize * 1.1,
                   decoration: InputDecoration(
                     hintText: hint,
                     hintMaxLines: 1,
