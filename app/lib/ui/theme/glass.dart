@@ -150,8 +150,11 @@ class GlassSurface extends StatelessWidget {
     if (uiTraceEnabled) {
       uiTrace('glass', 'build', {'tier': tier.name, 'blur': useBlur, 'grouped': grouped});
     }
-    // One tint whether a panel is sliding or settled: no bright-then-dark flash as it opens.
-    final fill = useBlur ? s.fill : (reduce || s.blurs ? s.fallbackFill : s.fill);
+    // Opaque whether a panel is sliding or settled: no bright-then-dark flash, and nothing
+    // shows through while it is being pulled out.
+    final fill = useBlur
+        ? s.fill.withValues(alpha: 1)
+        : (reduce || s.blurs ? s.fallbackFill : s.fill);
     final shape = _shape;
     final textDirection = Directionality.maybeOf(context);
 

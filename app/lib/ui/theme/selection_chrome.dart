@@ -21,26 +21,19 @@ const glassSelectionHandleSize = 26.0;
 /// 画法:主色渐变、白色内衬、顶部反光和一圈柔影,出现时轻轻弹一下。
 final TextSelectionControls glassSelectionControls = _GlassSelectionControls();
 
+/// Uses the platform's own selection handles instead of the custom glass picture. Kept as
+/// a named value so every existing call site keeps compiling.
 class _GlassSelectionControls extends TextSelectionControls with TextSelectionHandleControls {
   @override
-  Size getHandleSize(double textLineHeight) => const Size(glassSelectionHandleSize, glassSelectionHandleSize);
+  Size getHandleSize(double textLineHeight) => materialTextSelectionControls.getHandleSize(textLineHeight);
 
   @override
-  Widget buildHandle(BuildContext context, TextSelectionHandleType type, double textLineHeight, [VoidCallback? onTap]) {
-    final Widget handle = _GlassHandle(onTap: onTap);
-    return switch (type) {
-      TextSelectionHandleType.left => Transform.rotate(angle: math.pi / 2, child: handle),
-      TextSelectionHandleType.right => handle,
-      TextSelectionHandleType.collapsed => Transform.rotate(angle: math.pi / 4, child: handle),
-    };
-  }
+  Widget buildHandle(BuildContext context, TextSelectionHandleType type, double textLineHeight, [VoidCallback? onTap]) =>
+      materialTextSelectionControls.buildHandle(context, type, textLineHeight, onTap);
 
   @override
-  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) => switch (type) {
-    TextSelectionHandleType.collapsed => const Offset(glassSelectionHandleSize / 2, -4),
-    TextSelectionHandleType.left => const Offset(glassSelectionHandleSize, 0),
-    TextSelectionHandleType.right => Offset.zero,
-  };
+  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) =>
+      materialTextSelectionControls.getHandleAnchor(type, textLineHeight);
 }
 
 class _GlassHandle extends StatefulWidget {
