@@ -9,6 +9,28 @@ import 'motion.dart';
 import 'shapes.dart';
 import 'surfaces.dart';
 
+/// Flattens every `GlassSurface` beneath it into a plain, opaque, shadowless
+/// rounded fill: no `BackdropFilter`, no outer shadow, so nothing can be sampled
+/// through it or spill/cut into a rectangle.
+///
+/// Used where glass is laid under another layer while it is clipped, faded
+/// (an `OpacityLayer`/saveLayer) or overlapping — the dock's peeking and
+/// transitioning cards. A `BackdropFilter` inside an opacity layer has nothing
+/// to sample and turns the card's rectangle dark; the even-odd shadow leaves
+/// dark square corners wherever the card is clipped. Flattening there keeps the
+/// rounded card edge clean; fully visible cards stay glass.
+class GlassFlatScope extends InheritedWidget {
+  const GlassFlatScope({super.key, required this.flat, required super.child});
+
+  final bool flat;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassFlatScope>()?.flat ?? false;
+
+  @override
+  bool updateShouldNotify(GlassFlatScope oldWidget) => oldWidget.flat != flat;
+}
+
 /// 玻璃表面:**模糊背后的内容 → 叠半透明填充 → 发丝描边 + 顶边高光 → 外投影**。
 ///
 /// ```dart
@@ -107,9 +129,23 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surfaces = DshSurfaces.of(context);
-    final s = style ?? surfaces.glass(tier);
+    final flattened = GlassFlatScope.of(context);
+    var s = style ?? surfaces.glass(tier);
+    if (flattened) {
+      // A solid, unblurred, shadow-free fill that still follows the shape's
+      // rounded border. Fully opaque so nothing behind can read through or be
+      // sampled, and no backdrop filter / shadow is created.
+      final opaque = s.fallbackFill.withValues(alpha: 1);
+      s = s.copyWith(
+        blurSigma: 0,
+        saturation: 1,
+        shadows: const [],
+        fill: opaque,
+        fallbackFill: opaque,
+      );
+    }
     final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
-    final reduce = !surfaces.blurEnabled || highContrast || uiTraceNoBlur;
+    final reduce = !surfaces.blurEnabled || highContrast || uiTraceNoBlur || flattened;
     final useBlur = !reduce && (blur ?? s.blurs);
     if (uiTraceEnabled) {
       uiTrace('glass', 'build', {'tier': tier.name, 'blur': useBlur, 'grouped': grouped});

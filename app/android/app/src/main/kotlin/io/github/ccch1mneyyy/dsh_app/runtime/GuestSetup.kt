@@ -168,6 +168,7 @@ object GuestSetup {
         visualReplies: Boolean = true,
         directEngine: Boolean = false,
         nativeLocale: String = "zh-CN",
+        chrootEngine: Boolean = false,
     ) {
         try {
             val file = File(rootfs, "root/.dsh/AGENTS.md")
@@ -179,7 +180,18 @@ object GuestSetup {
                 existing?.startsWith(AGENTS_MARKER) != true) return
             val english = nativeLocale == "en"
             val instructions = if (english) AGENTS_MD_EN else AGENTS_MD
-            val environment = if (directEngine) {
+            val environment = if (chrootEngine) {
+                // Guest paths are conventional Linux paths. The preparer, not the
+                // engine, briefly holds root; Debian maintainer scripts may need privileges.
+                if (english) instructions.replace(DIRECT_ENVIRONMENT_FROM_EN,
+                    "Ubuntu 24.04 kernel chroot (the engine and commands run as the Android app UID, not root)")
+                    .replace("If other tools are missing, you can use `apt-get update && apt-get install -y <package-name>` (requires network access).",
+                        "System package installation may require privileges this guest does not have.")
+                else instructions.replace("Ubuntu 24.04 环境里（proot，免 Root）", // l10n:keep agent prompt
+                    "Ubuntu 24.04 内核 chroot 环境里（引擎和命令以 Android 应用 UID 运行，不是 root）") // l10n:keep agent prompt
+                    .replace("缺别的工具可以 `apt-get update && apt-get install -y <包名>`（需要联网）。", // l10n:keep agent prompt
+                        "安装系统包可能需要当前进程没有的权限。") // l10n:keep agent prompt
+            } else if (directEngine) {
                 val directInstructions = if (english) {
                     instructions.replace(DIRECT_ENVIRONMENT_FROM_EN, DIRECT_ENVIRONMENT_TO_EN)
                 } else {
@@ -194,7 +206,10 @@ object GuestSetup {
             } else instructions
             val text = environment.replace(
                 "{STORAGE_LINE}",
-                if (phoneStorage) {
+                if (chrootEngine) {
+                    if (english) "Shared phone storage is not mounted in this mode."
+                    else "这个模式不挂载手机共享存储。" // l10n:keep agent prompt
+                } else if (phoneStorage) {
                     if (english) STORAGE_GRANTED_EN else {
                         // l10n:keep agent prompt
                         "用户已授权访问手机存储：手机内部存储挂载在 `/sdcard`（`/root/手机存储` 是它的快捷方式；相册在 `/sdcard/DCIM`，下载在 `/sdcard/Download`）。改动或删除用户文件前先说明并确认；给用户的产出文件放到 `/sdcard/Download/DSH-Go/`。"

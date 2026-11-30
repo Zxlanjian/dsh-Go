@@ -210,6 +210,10 @@ if ! python3 -I "$ROOT/runtime/tawcroot/build.py"; then
   echo "build-apk: building without libtawcroot.so; the tawcroot launch option will be unavailable" >&2
 fi
 
+# Build only the selected ABI(s) of the independent kernel-chroot preparer.
+case "$flavor" in arm64) kernel_abi=arm64-v8a;; x64) kernel_abi=x86_64;; all) kernel_abi=all;; esac
+python3 -I "$ROOT/runtime/kernel-chroot/build.py" --abi "$kernel_abi" || die "kernel chroot: libdshchroot.so did not build"
+
 # aapt2 to read back what was built (optional).
 aapt2=$(command -v aapt2 || true)
 if [[ -z $aapt2 ]]; then

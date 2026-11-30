@@ -201,6 +201,16 @@ class RuntimePlugin :
                     result.error("launch_method_unavailable", error.message, null)
                 }
             }
+            "setChrootEngine" -> {
+                val enabled = (call.arguments as? Map<*, *>)?.get("enabled") as? Boolean
+                if (enabled == null) result.error("invalid_arguments", "enabled must be a boolean", null)
+                else try {
+                    controller.setChrootEngine(enabled)
+                    result.success(null)
+                } catch (error: IllegalStateException) {
+                    result.error("launch_method_unavailable", error.message, null)
+                }
+            }
             "setTawcEngine" -> {
                 try {
                     controller.setTawcEngine(call.argument<Boolean>("enabled") == true)

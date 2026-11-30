@@ -20,11 +20,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  kernel-smoke:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise chroot, UID drop and process-tree cleanup on the hosted Linux VM
+        run: sudo -n env REQUIRE_PRIVILEGED=1 bash runtime/tests/kernel-chroot/run.sh
+
   apk:
+    needs: kernel-smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       FLUTTER_VERSION: 3.47.7
+      DSH_MAVEN_MIRRORS: '0'
+      DSH_TEST_FONT_DIR: /usr/share/fonts/opentype/noto
+      NOTO_CJK_VERSION: 1:20230817+repack1-3
+      NOTO_EMOJI_VERSION: v2.051
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -60,19 +77,25 @@ jobs:
       # locally with retries only if that artifact is unavailable.
       - name: Obtain the arm64 runtime (prebuilt from upstream, else build)
         env:
-          UPSTREAM_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p runtime/out/arm64-v8a
-          if [ -n "$UPSTREAM_TOKEN" ]; then
-            echo "Fetching prebuilt runtime-arm64-v8a from upstream ccch1mneyyy/dsh-Go"
-            if GH_TOKEN="$UPSTREAM_TOKEN" gh run download 46295301584 \
-                 --repo ccch1mneyyy/dsh-Go --name runtime-arm64-v8a \
-                 --dir runtime/out/arm64-v8a \
-               && [ -d runtime/out/arm64-v8a/assets ] && [ -d runtime/out/arm64-v8a/jniLibs ]; then
-              echo "prebuilt runtime ready: $(du -sh runtime/out/arm64-v8a | cut -f1)"
-              exit 0
-            fi
-            echo "prebuilt runtime unavailable; building from source"
+          out=runtime/out/arm64-v8a
+          mkdir -p "$out"
+          if gh run download 46295301584 --repo ccch1mneyyy/dsh-Go --name runtime-arm64-v8a --dir "$out" \
+            && python3 -I tooling/check_runtime_bundle.py arm64; then exit 0; fi
+          # The same unchanged guest payload also ships in this fork's earlier public
+          # release. No personal token is required when the upstream artifact expires.
+          donor="$RUNNER_TEMP/runtime-donor.apk"
+          if curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+              https://github.com/Zxlanjian/dsh-Go/releases/download/debug-4/app-arm64-release.apk -o "$donor"; then
+            echo "46b8cd7e3b5b0db60a6ac1887506585dda4b784031452eddd75e271d54c2e2e8  $donor" | sha256sum --check --status
+            mkdir -p "$out/assets/runtime" "$out/jniLibs/arm64-v8a"
+            unzip -joq "$donor" 'assets/runtime/*' -d "$out/assets/runtime"
+            for lib in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
+              unzip -joq "$donor" "lib/arm64-v8a/$lib" -d "$out/jniLibs/arm64-v8a"
+            done
+            python3 -I tooling/check_runtime_bundle.py arm64
+            exit 0
           fi
           for attempt in 1 2 3 4; do
             echo "::group::runtime build attempt $attempt"
@@ -95,6 +118,11 @@ jobs:
           yes | "$sdkmanager" --install "ndk;$version" >/dev/null 2>&1 || "$sdkmanager" --install "ndk;$version"
           python3 -I runtime/tawcroot/build.py --ndk "$ANDROID_HOME/ndk/$version"
 
+      - name: Compile the independent kernel chroot launcher for the arm64 APK
+        run: |
+          v=$(python3 -c 'import json; print(json.load(open("runtime/kernel-chroot/source.json"))["ndkVersion"])')
+          python3 -I runtime/kernel-chroot/build.py --ndk "$ANDROID_HOME/ndk/$v" --abi arm64-v8a
+
       - name: Accept Android licenses
         run: yes | flutter doctor --android-licenses >/dev/null 2>&1 || true
 
@@ -105,13 +133,91 @@ jobs:
           python3 tool/l10n_merge.py
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
 
+      - name: Restore golden fonts
+        id: fonts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/test-fonts
+          key: test-fonts-${{ env.NOTO_CJK_VERSION }}-${{ env.NOTO_EMOJI_VERSION }}
+      - name: Download golden fonts
+        if: steps.fonts.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          sudo apt-get update -q
+          apt-get download fonts-noto-cjk="$NOTO_CJK_VERSION" fonts-noto-cjk-extra="$NOTO_CJK_VERSION"
+          for deb in fonts-noto-cjk*.deb; do dpkg-deb -x "$deb" unpacked; done
+          mkdir -p ~/test-fonts
+          cp unpacked/usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Bold,Light}.ttc ~/test-fonts/
+          curl -fsSL --retry 3 -o ~/test-fonts/NotoColorEmoji.ttf "https://raw.githubusercontent.com/googlefonts/noto-emoji/$NOTO_EMOJI_VERSION/fonts/NotoColorEmoji.ttf"
+          echo "72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b  $HOME/test-fonts/NotoColorEmoji.ttf" | sha256sum -c -
+      - name: Save golden fonts
+        if: steps.fonts.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/test-fonts
+          key: ${{ steps.fonts.outputs.cache-primary-key }}
+      - name: Install golden fonts
+        run: |
+          sudo install -Dm644 -t "$DSH_TEST_FONT_DIR" ~/test-fonts/NotoSansCJK-*.ttc
+          sudo install -Dm644 ~/test-fonts/NotoColorEmoji.ttf /usr/share/fonts/noto/NotoColorEmoji.ttf
+      - name: Verify the changed Flutter features
+        working-directory: app
+        env:
+          DSH_DOCK_CAPTURE_DIR: ${{ runner.temp }}/dock-views
+        run: |
+          flutter test --no-pub --reporter expanded \
+            test/notify/mi_island_test.dart test/settings/chroot_engine_settings_test.dart \
+            test/runtime/chroot_runtime_status_test.dart test/chat/dock/dock_stack_test.dart \
+            test/chat/dock/dock_shadow_regression_test.dart
+
+      - name: Render the changed dock baselines with the canonical fonts
+        working-directory: app
+        run: |
+          flutter test --no-pub --reporter expanded --update-goldens test/chat/dock/dock_golden_test.dart
+          flutter test --no-pub --reporter expanded test/chat/dock/dock_golden_test.dart
+          git diff --binary -- lib/l10n/gen test/chat/dock/goldens > "$RUNNER_TEMP/generated-ui.patch"
+
+      - name: Export generator output for review, without CI modifying source control
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: generated-ui
+          path: ${{ runner.temp }}/generated-ui.patch
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep synthetic fold, spread and transition views
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dock-views
+          path: ${{ runner.temp }}/dock-views/*.png
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Build debug APK (arm64)
         working-directory: app
         run: flutter build apk --debug --flavor arm64 --no-pub
 
+      - name: Verify chroot launch guards and focus notification templates
+        working-directory: app/android
+        run: |
+          gradle :app:testArm64DebugUnitTest \
+            --tests '*.KernelChrootGuestTest' --tests '*.KernelChrootWireTest' \
+            --tests '*.MiIslandTemplateTest' --tests '*.ProcessLaunchGuardTest'
+
       - name: Build release APK (arm64, falls back to debug signing without key.properties)
         working-directory: app
         run: flutter build apk --release --flavor arm64 --no-pub
+
+      - name: Check both APKs carry the exact kernel launcher
+        run: |
+          lib='lib/arm64-v8a/libdshchroot.so'
+          expected=$(sha256sum runtime/out-kernel-chroot/jniLibs/arm64-v8a/libdshchroot.so | cut -d' ' -f1)
+          for variant in debug release; do
+            apk="app/build/app/outputs/flutter-apk/app-arm64-${variant}.apk"
+            actual=$(unzip -p "$apk" "$lib" | sha256sum | cut -d' ' -f1)
+            test "$expected" = "$actual"
+            sha256sum "$apk"
+          done
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -139,6 +245,7 @@ jobs:
             app/build/app/outputs/flutter-apk/app-arm64-debug.apk \
             app/build/app/outputs/flutter-apk/app-arm64-release.apk \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --title "DSH Go builds #${GITHUB_RUN_NUMBER}" \
             --notes "Debug + Release arm64 APKs for ${GITHUB_SHA}" \
             --prerelease || \

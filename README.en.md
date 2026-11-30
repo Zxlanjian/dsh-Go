@@ -194,6 +194,8 @@ A remote-only setup does not need a local runtime on the phone. Phone control wo
 
 The local engine runs under tawcroot by default — a user-space chroot emulation that works without root (using seccomp), a fast high-performance alternative to PRoot that starts faster and makes package installs and apt faster too; if it can't start on a device, the app falls back to compatible PRoot startup on its own. Direct startup is off by default in Developer options, and only one of it and tawcroot can be on. See [Troubleshooting](docs/guide/en/11-faq.md) for compatibility and fallback behavior. The current Android build targets APK sideloading, not Google Play distribution.
 
+For a real kernel `chroot(2)`, stop the local engine, enable **Settings → Diagnostics → Developer options → Kernel chroot (Root)**, then start it. This separate backend requires an already authorized **root-mode** Shizuku/Sui service (not ADB mode). It reuses the installed Ubuntu rootfs, creates private mount and PID namespaces, then runs the engine as the app UID without mounting shared phone storage. A denied chroot or app SELinux transition is reported as a startup error, not a silent switch to another backend. Stop the engine and turn the option off to restore the previous selection.
+
 ## Data and permissions
 
 Model requests go to the provider you configure. During phone-control tasks, relevant screen text may be sent to the model, and vision-capable models may receive screenshots. Read the app's permission disclosure before enabling the feature.

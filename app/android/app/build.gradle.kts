@@ -99,6 +99,8 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDir(File(tawcrootOut, "jniLibs"))
+            // Optional PIE launcher from the NDK; never installed setuid or with file capabilities.
+            jniLibs.srcDir(rootProject.file("../../runtime/out-kernel-chroot/jniLibs"))
         }
         getByName("arm64") {
             assets.srcDir(File(runtimeOut, "arm64-v8a/assets"))
@@ -121,7 +123,7 @@ android {
             // Dart uses the Sherpa C API; the C++ wrapper has no app consumer.
             excludes += "lib/*/libsherpa-onnx-cxx-api.so"
             // Keep the Termux binaries byte-identical to runtime/out (their hashes are in the manifest).
-            keepDebugSymbols += listOf("**/libproot.so", "**/libproot-loader.so", "**/libtalloc.so", "**/libandroid-shmem.so", "**/libtawcroot.so")
+            keepDebugSymbols += listOf("**/libproot.so", "**/libproot-loader.so", "**/libtalloc.so", "**/libandroid-shmem.so", "**/libtawcroot.so", "**/libdshchroot.so")
         }
         // BouncyCastle's Picnic signature tables (1.2 MB compressed): nothing here registers the PQC provider.
         resources.excludes += listOf(

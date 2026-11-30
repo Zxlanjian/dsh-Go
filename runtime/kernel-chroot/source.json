@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "name": "dshchroot",
+  "kind": "kernel-chroot-launcher",
+  "ndkVersion": "28.2.13676358",
+  "androidApi": 29,
+  "abis": {
+    "arm64-v8a": { "triple": "aarch64-linux-android", "elfMachine": 183, "interp": "/system/bin/linker64" },
+    "x86_64": { "triple": "x86_64-linux-android", "elfMachine": 62, "interp": "/system/bin/linker64" }
+  },
+  "output": "runtime/out-kernel-chroot/jniLibs/<abi>/libdshchroot.so"
+}

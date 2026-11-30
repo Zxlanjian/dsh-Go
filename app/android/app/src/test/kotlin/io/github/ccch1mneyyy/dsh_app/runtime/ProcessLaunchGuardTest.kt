@@ -122,6 +122,8 @@ class ProcessLaunchGuardTest {
         // The bounded privileged logcat reader also uses Java's fd-closing launcher.
         // The test below restricts this owner to one fixed-command ProcessBuilder.
         diagnosticJavaOwner,
+        // The package-owned Shizuku service starts only the APK's kernel chroot preparer.
+        "app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/chroot/KernelChrootService.kt",
         // Only the standard fixed-argv self-update command, separately constrained below.
         updateJavaOwner,
     )
@@ -265,6 +267,15 @@ class ProcessLaunchGuardTest {
             Code(source.substring(reference.offset), "kt").read().take(5).map { it.text })
         assertTrue(source.contains("\"/system/bin/app_process\", \"/system/bin\", AndroidShellJobMain::class.java.name"))
         assertTrue(source.contains("ProcessBuilder(\"/system/bin/sh\", \"-c\", args[1])"))
+    }
+
+    @Test fun kernelChrootOwnerStartsOnlyItsPackagedHelperWithAnEmptyHostEnvironment() {
+        val source = File(repository(), "app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/chroot/KernelChrootService.kt").readText()
+        val calls = nativeCalls(source, "kt")
+        assertEquals(listOf("ProcessBuilder"), calls.map { it.text })
+        assertTrue(source.contains("File(context.applicationInfo.nativeLibraryDir, KernelChrootWire.LIBRARY)"))
+        assertTrue(source.contains("helperArgv.add(libraryPath)"))
+        assertTrue(source.contains("ProcessBuilder(helperArgv).apply { environment().clear() }.start()"))
     }
 
     @Test fun selfUpdateOwnerOnlyLaunchesTheReviewedSystemInstaller() {

@@ -65,9 +65,37 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
         ? l10n.phoneDirectSafeHint
         : l10n.phoneDirectHint;
 
+    final chrootCanChange =
+        runtime.loaded && stopped && !_saving && (status.chrootEngineAvailable || status.chrootEngineEnabled);
+    String chrootReasonText(String? reason) => switch (reason) {
+      'chrootNotBundled' => l10n.phoneChrootReasonNotBundled,
+      'chrootServiceUnavailable' => l10n.phoneChrootReasonServiceUnavailable,
+      'chrootPermissionRequired' => l10n.phoneChrootReasonPermissionRequired,
+      'chrootRootRequired' => l10n.phoneChrootReasonRootRequired,
+      _ => l10n.phoneChrootUnavailable,
+    };
+    final chrootHint = !status.chrootEngineAvailable
+        ? chrootReasonText(status.chrootEngineUnavailableReason)
+        : !stopped
+        ? l10n.phoneDirectStopFirst
+        : l10n.phoneChrootHint;
+
     return SettingsSection(
       title: l10n.phoneDeveloperOptions,
       children: [
+        // 内核 chroot (Root) is its own opt-in launch mode, default off and
+        // shown only when the native side knows it at all (old Android natives
+        // omit the fields). Unavailable but already chosen can still be turned
+        // off; choosing Direct/tawcroot leaves it, and native restores the
+        // earlier choice when it is turned off.
+        if (status.chrootEngineSupported)
+          SettingsSwitchTile(
+            key: const ValueKey('phone-chroot-engine'),
+            title: l10n.phoneChrootEngine,
+            subtitle: chrootHint,
+            value: status.chrootEngineEnabled,
+            onChanged: chrootCanChange ? _changeChroot : null,
+          ),
         // Only after a direct launch failed: a fallback already runs compatibly
         // and the switch's hint says so.
         if (status.directEngineEnabled && status.launchSelectedMode == 'direct' && status.launchFailureReason != null)
@@ -96,6 +124,17 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     setState(() => _saving = true);
     try {
       await ref.read(runtimeBridgeProvider).setTawcEngine(value);
+    } catch (_) {
+      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _changeChroot(bool value) async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(runtimeBridgeProvider).setChrootEngine(value);
     } catch (_) {
       if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
     } finally {

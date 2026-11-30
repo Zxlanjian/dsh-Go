@@ -180,25 +180,37 @@ class _DockStackState extends ConsumerState<DockStack> with TickerProviderStateM
     final accessory = widget.accessory;
     final layout = AnimatedBuilder(
       animation: Listenable.merge([_curve, _turn]),
-      builder: (context, _) => _DockStackLayout(
-        spread: _curve.value,
-        turn: _turn.value,
-        hasAccessory: accessory != null,
-        onShown: _onShown,
-        children: [
-          // Folded, the deck takes the tap: the cards neither answer it nor read out.
-          for (final card in widget.cards)
-            IgnorePointer(
-              ignoring: folded,
-              child: ExcludeSemantics(excluding: folded, child: card),
-            ),
-          ?accessory,
-          ExcludeSemantics(
-            excluding: !deck || folded,
-            child: _FoldButton(onTap: () => _fold(true)),
+      builder: (context, _) {
+        // The whole chat dock is laid as solid, shadow-free, opaque rounded
+        // cards at all times — folded, mid-transition, fully spread, a single
+        // bar, a card inserted while spread, a bar's list opened. In every one
+        // of these a glass surface would be clipped/faded/overlapped here and
+        // its BackdropFilter (inside an opacity layer) or even-odd shadow would
+        // bake a dark, near-square block. Glass outside this scope (composer,
+        // header, sheets) is unaffected — see GlassFlatScope.
+        return GlassFlatScope(
+          flat: true,
+          child: _DockStackLayout(
+            spread: _curve.value,
+            turn: _turn.value,
+            hasAccessory: accessory != null,
+            onShown: _onShown,
+            children: [
+              // Folded, the deck takes the tap: the cards neither answer it nor read out.
+              for (final card in widget.cards)
+                IgnorePointer(
+                  ignoring: folded,
+                  child: ExcludeSemantics(excluding: folded, child: card),
+                ),
+              ?accessory,
+              ExcludeSemantics(
+                excluding: !deck || folded,
+                child: _FoldButton(onTap: () => _fold(true)),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
     // One shape folded or spread, only the callbacks change: a different
     // parent would mount the cards afresh and replay their rise.

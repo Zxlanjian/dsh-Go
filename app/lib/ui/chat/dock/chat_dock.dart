@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../state/chat_state.dart';
 import '../../../state/goal_dock_state.dart';
+import '../../theme/theme.dart';
 import 'dock_pill.dart';
 import 'goal_bar.dart';
 import 'goal_sheet.dart';
@@ -25,15 +26,20 @@ class ChatDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Both bars blur the same backdrop and never overlap: one sample.
+    // The dock is always a solid, unblurred, shadow-free card surface: a glass
+    // bar here would be clipped/faded with the deck and bake a near-square
+    // block (see GlassFlatScope). Glass outside this scope stays glass.
     return BackdropGroup(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TodoDockSlot(sessionId: sessionId),
-          GoalDockSlot(sessionId: sessionId),
-        ],
+      child: GlassFlatScope(
+        flat: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TodoDockSlot(sessionId: sessionId),
+            GoalDockSlot(sessionId: sessionId),
+          ],
+        ),
       ),
     );
   }

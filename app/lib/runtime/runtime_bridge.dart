@@ -212,6 +212,10 @@ class RuntimeStatus {
     this.backgroundTask,
     this.longTaskEligible = false,
     this.continuedRun = false,
+    this.chrootEngineEnabled = false,
+    this.chrootEngineAvailable = false,
+    this.chrootEngineUnavailableReason,
+    this.chrootEngineSupported = false,
   });
 
   const RuntimeStatus.unknown() : this(phase: RuntimePhase.notInstalled);
@@ -285,6 +289,19 @@ class RuntimeStatus {
   /// Android can offer the opt-in launcher for the most recent PRoot failure.
   final bool tawcRecoveryAvailable;
 
+  /// Opt-in 内核 chroot (Root) launch (native `setChrootEngine`), off by
+  /// default and independent of Direct/tawcroot: only one runs at a time, and
+  /// choosing another mode leaves it. Turning it off restores the earlier
+  /// choice (native's business). Old natives omit these fields entirely, so
+  /// [chrootEngineSupported] stays false and the setting is not shown.
+  final bool chrootEngineEnabled;
+  final bool chrootEngineAvailable;
+
+  /// One of `chrootNotBundled`, `chrootServiceUnavailable`,
+  /// `chrootPermissionRequired`, `chrootRootRequired` when unavailable.
+  final String? chrootEngineUnavailableReason;
+  final bool chrootEngineSupported;
+
   /// Native process observation, never inferred from the saved direct preference.
   final String? currentExecutionMode;
 
@@ -316,6 +333,9 @@ class RuntimeStatus {
     'launchSelectedMode': launchSelectedMode,
     'launchSpawned': launchSpawned,
     'launchFailureReason': launchFailureReason,
+    'chrootEngineEnabled': chrootEngineEnabled,
+    'chrootEngineAvailable': chrootEngineAvailable,
+    'chrootEngineUnavailableReason': chrootEngineUnavailableReason,
   };
 
   bool get isRunning => phase == RuntimePhase.running && baseUrl != null && token != null;
@@ -378,6 +398,10 @@ class RuntimeStatus {
     tidyingFiles: map['tidyingFiles'] == true,
     resetPending: map['resetPending'] == true,
     continuedRun: map['continuedRun'] == true,
+    chrootEngineEnabled: map['chrootEngineEnabled'] == true,
+    chrootEngineAvailable: map['chrootEngineAvailable'] == true,
+    chrootEngineUnavailableReason: map['chrootEngineUnavailableReason'] as String?,
+    chrootEngineSupported: map.containsKey('chrootEngineAvailable'),
   );
 }
 
@@ -697,6 +721,11 @@ class RuntimeBridge {
   /// Takes effect on the next start; native code rejects changes while active.
   Future<void> setDirectEngine(bool enabled) => _methods.invokeMethod<void>('setDirectEngine', {'enabled': enabled});
   Future<void> setTawcEngine(bool enabled) => _methods.invokeMethod<void>('setTawcEngine', {'enabled': enabled});
+
+  /// Opt-in 内核 chroot (Root) launch; same shape as [setDirectEngine] and
+  /// takes effect on the next start. Native rejects changes while active.
+  Future<void> setChrootEngine(bool enabled) =>
+      _methods.invokeMethod<void>('setChrootEngine', {'enabled': enabled});
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];

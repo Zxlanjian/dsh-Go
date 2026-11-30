@@ -396,8 +396,8 @@ class NotifyChannel {
 
   /// Tells the live activity what to show (see [LivePush]).
   Future<void> live(LivePush push) {
-    // Optional second path: the focus-api 小米通知岛 (off by default, so the real-time
-    // activity and this island don't each post a notification for the same run).
+    // Optional second path: the 小米通知岛 (native, hand-written) — off by default, so the real-time
+    // activity and this island don't each post a notification for the same run.
     if (MiIsland.enabled) unawaited(MiIsland.forwardActivity(activity: push.activity));
     return _call('live', push.toMap());
   }

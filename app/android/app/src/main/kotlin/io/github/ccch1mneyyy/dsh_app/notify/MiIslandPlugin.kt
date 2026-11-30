@@ -11,8 +11,8 @@ import java.util.concurrent.Executors
 
 /**
  * Flutter bridge for the 「小米通知岛」(HyperOS focus notification): MethodChannel
- * `dsh/mi_island` (`show` / `update` / `hide`; args `id`, `title`, `content`, `progress`,
- * `ongoing`). The Dart side is `lib/notify/mi_island.dart` (`MiIsland`).
+ * `dsh/mi_island` (`show` / `update` / `hide`; args `id`, `title`, `content`, `chip`,
+ * `progress`, `ongoing`). The Dart side is `lib/notify/mi_island.dart` (`MiIsland`).
  *
  * Kept apart from `dsh/notify` (chat + the [LiveActivity] real-time activity), on its own
  * notification/channel, so the two island paths don't collide.
@@ -46,11 +46,12 @@ class MiIslandPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
         val title = call.argument<String>("title") ?: ""
         val content = call.argument<String>("content") ?: ""
+        val chip = call.argument<String>("chip") ?: ""
         val progress = call.argument<Number>("progress")?.toInt()
         val ongoing = call.argument<Boolean>("ongoing") != false
         when (call.method) {
             "show", "update" -> worker.execute {
-                MiIslandNotifier.show(appContext, id, title, content, progress, ongoing)
+                MiIslandNotifier.show(appContext, id, title, content, chip, progress, ongoing)
                 main.post { result.success(null) }
             }
             "hide" -> worker.execute {
