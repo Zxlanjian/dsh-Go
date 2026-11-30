@@ -74,6 +74,18 @@ class LiveContentTest {
         assertNull(LiveContent.pick(null, null))
     }
 
+    @Test fun phoneKeysBelongOnlyToTheDisplayedNativeTask() {
+        val agent = LiveContent.fromMap(running + ("phoneTaskId" to 101L))!!
+        assertTrue(agent.phoneControls().isEmpty())
+        val phone = agent.copy(kind = LiveContent.Kind.PHONE, phoneTaskId = 101L)
+        assertEquals(listOf("pause", "stop"), phone.phoneControls().map { it.action.key })
+        assertTrue(phone.phoneControls().all { it.taskId == 101L })
+        assertEquals(listOf("resume", "stop"), phone.copy(phonePaused = true).phoneControls().map { it.action.key })
+        assertTrue(phone.copy(phoneTaskId = 202L).phoneControls().all { it.taskId == 202L })
+        assertTrue(phone.copy(phoneTaskId = null).phoneControls().isEmpty())
+        assertSame(agent, LiveContent.pick(null, agent))
+    }
+
     @Test fun xiaomiFocusTemplate() {
         val c = LiveContent.fromMap(running + ("kind" to "waiting") + ("chip" to "待确认") + ("text" to "运行：git push"))!!
         @Suppress("UNCHECKED_CAST")

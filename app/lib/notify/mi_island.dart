@@ -6,10 +6,8 @@
 // activity's short state word ([LiveActivity.chip]), never the full conversation title; the
 // expanded card (baseInfo) and the ordinary notification keep the full title and body.
 //
-// It is a sibling of the real-time activity (`dsh/notify` live + XiaomiFocus), on its own
-// notification/channel, so the two never collide. Off unless [enabled] is set: on Xiaomi
-// HyperOS SystemUI draws this notification as the focus-notification island; elsewhere the
-// focus extras are inert and it stays an ordinary progress notification.
+// This is the explicit bridge retained for callers of older custom builds. Automatic
+// updates now go through `dsh/notify:live`: the native owner chooses exactly one style.
 //
 // Mirrors the native calls: every method tolerates the native side being absent (widget
 // tests, desktop).
@@ -24,10 +22,8 @@ import 'live_activity.dart';
 abstract final class MiIsland {
   static const _methods = MethodChannel('dsh/mi_island');
 
-  /// Whether [forwardActivity] gets called from the live-activity push. Default off: the
-  /// real-time activity ([LiveActivity] + XiaomiFocus) already shows the island, so turning
-  /// this on would post a second notification for the same run.
-  static bool enabled = false;
+  // Explicit calls are retained for compatibility. Automatic updates are owned solely
+  // by the native `dsh/notify:live` route, including phone-task transitions.
 
   /// Posts (or updates) the island notification [id]. [chip] is the short state word shown in
   /// the compact areas (ticker / AOD / big island); [title] / [content] go to the expanded card

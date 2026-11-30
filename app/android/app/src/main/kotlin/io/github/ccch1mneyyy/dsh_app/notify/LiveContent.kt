@@ -46,6 +46,16 @@ data class LiveContent(
         }
     }
 
+    /** The two controls are owned by a real native phone task. Agent payloads have none. */
+    enum class PhoneAction(val key: String) { PAUSE("pause"), RESUME("resume"), STOP("stop") }
+    data class PhoneControlKey(val taskId: Long, val action: PhoneAction)
+    fun phoneControls(): List<PhoneControlKey> {
+        val id = phoneTaskId ?: return emptyList()
+        if (kind != Kind.PHONE) return emptyList()
+        return listOf(PhoneControlKey(id, if (phonePaused) PhoneAction.RESUME else PhoneAction.PAUSE),
+            PhoneControlKey(id, PhoneAction.STOP))
+    }
+
     /** Still going: an indeterminate bar, refreshed while it lasts. */
     val busy: Boolean get() = kind == Kind.PHONE || kind == Kind.RUNNING
 

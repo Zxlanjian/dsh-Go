@@ -150,6 +150,8 @@ class NotifyPlugin :
                     enabled = call.argument<Boolean>("enabled") != false,
                     packId = call.argument<String>("packId"),
                     agent = LiveContent.fromMap(call.argument<Map<*, *>>("activity")),
+                    miIsland = call.argument<Boolean>("miIsland") == true,
+                    autoExpand = call.argument<Boolean>("miIslandAutoExpand") == true,
                 )
                 result.success(null)
             }

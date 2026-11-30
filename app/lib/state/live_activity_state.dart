@@ -40,14 +40,19 @@ final liveActivityProvider = Provider<LiveActivity?>((ref) {
 /// What `dsh/notify` is told: off with notifications or the switch, else the
 /// activity and the pet whose pictures it uses.
 final livePushProvider = Provider<LivePush>((ref) {
+  final android = ref.watch(operatingSystemProvider) == 'android';
   final enabled = ref.watch(notifyPrefsProvider.select((p) => p.enabled && p.live));
-  // The 小米岛样式 (lib/notify/mi_island.dart) may be the only island on: feed it the activity
-  // even with the live activity switched off, so the two can be mutually exclusive but both work.
-  final islandContent = ref.watch(notifyPrefsProvider.select((p) => p.enabled && (p.live || p.miIsland)));
+  // The 小米岛 style is the island on Android: feed it the activity even with the
+  // live activity switched off, so the same run still shows (once, not twice).
+  final miIsland = android && ref.watch(notifyPrefsProvider.select((p) => p.enabled && p.miIsland));
+  final islandContent = enabled || miIsland;
+  final miIslandAutoExpand = miIsland && ref.watch(notifyPrefsProvider.select((p) => p.miIslandAutoExpand));
   return LivePush(
     enabled: enabled,
     packId: ref.watch(petStateProvider.select((s) => s.packId == noPetId ? null : s.packId)),
     activity: islandContent ? ref.watch(liveActivityProvider) : null,
+    miIsland: miIsland,
+    miIslandAutoExpand: miIslandAutoExpand,
   );
 });
 

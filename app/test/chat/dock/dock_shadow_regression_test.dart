@@ -37,7 +37,7 @@ import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_client/dsh_client.dart' show GoalActivation;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/harness.dart';
@@ -102,7 +102,7 @@ Future<_Shot> _capture(WidgetTester tester, GlobalKey capture, {String? pngName}
   final dpr = tester.view.devicePixelRatio;
   final result = await tester.runAsync(() async {
     final boundary = capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final image = await boundary.toImage(pixelRatio: dpr);
+    final image = await boundary.toImage(pixelRatio: dpr).timeout(const Duration(seconds: 20));
     try {
       final dir = Platform.environment['DSH_DOCK_CAPTURE_DIR'];
       if (pngName != null && dir != null) {
@@ -146,7 +146,7 @@ void _expectFoldedPeekClean(_Shot shot, double dpr) {
   final dockTop = shot.height - ((peekBand + DockMetrics.height) * dpr).round();
   final y = (dockTop + peekBand * dpr * 0.75).round(); // middle of the lower peek
   var lo = 255.0, hi = 0.0;
-  for (final f in const [0.30, 0.50, 0.70]) {
+  for (final f in const [0.13, 0.17, 0.30, 0.50, 0.70, 0.83, 0.87]) {
     final x = (shot.width * f).round();
     final i = (y * shot.width + x) * 4;
     final lum = (shot.rgba[i] + shot.rgba[i + 1] + shot.rgba[i + 2]) / 3;
@@ -198,7 +198,10 @@ void main() {
     await loadTestFonts();
     await WhaleSprites.load();
   });
-  setUp(() => runClock = () => dockNow);
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    runClock = () => dockNow;
+  });
   tearDown(() => runClock = DateTime.now);
 
   testWidgets('folded deck: flat, no backdrop, clean peek line', (tester) async {
@@ -225,8 +228,7 @@ void main() {
     final capture = GlobalKey();
     await _pump(tester, _deckOf(capture: capture, count: 3));
 
-    final container = ProviderScope.containerOf(tester.element(find.byType(DockStack)));
-    await tester.runAsync(() => container.read(dockFoldedProvider.notifier).set(false));
+    await tester.tap(find.byType(ActivityStrip)); // tap the visible front card to spread the deck
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150)); // ~44% of 340ms
     expect(_backdropIn(TodoBar), findsNothing, reason: 'mid-transition must stay flat');
@@ -239,8 +241,10 @@ void main() {
 
     // Open the real TodoBar's checklist in place (tap): the taller card must
     // stay flat too, with a clean top line.
+    final closedHeight = tester.getSize(find.byType(TodoBar)).height;
     await tester.tap(find.byType(TodoBar));
     await pumpFrames(tester, 8);
+    expect(tester.getSize(find.byType(TodoBar)).height, greaterThan(closedHeight));
     expect(_backdropIn(TodoBar), findsNothing, reason: 'an opened todo card must stay flat');
     final openShot = await _capture(tester, capture, pngName: 'todo-open');
     _expectCleanTop(tester, capture, openShot, TodoBar, reason: 'opened todo card');
@@ -251,8 +255,7 @@ void main() {
     final host = GlobalKey<_DeckHostState>();
     await _pump(tester, _DeckHost(key: host, capture: capture));
 
-    final container = ProviderScope.containerOf(tester.element(find.byType(DockStack)));
-    await tester.runAsync(() => container.read(dockFoldedProvider.notifier).set(false));
+    await tester.tap(find.byType(GoalBar)); // the front card in this two-card deck
     await pumpFrames(tester, 20); // spread with 2 cards
     host.currentState!.insertOne(); // insert the 3rd card while spread
     await pumpFrames(tester, 8);

@@ -161,6 +161,7 @@ jobs:
           sudo install -Dm644 -t "$DSH_TEST_FONT_DIR" ~/test-fonts/NotoSansCJK-*.ttc
           sudo install -Dm644 ~/test-fonts/NotoColorEmoji.ttf /usr/share/fonts/noto/NotoColorEmoji.ttf
       - name: Verify the changed Flutter features
+        timeout-minutes: 8
         working-directory: app
         env:
           DSH_DOCK_CAPTURE_DIR: ${{ runner.temp }}/dock-views
@@ -173,9 +174,9 @@ jobs:
       - name: Render the changed dock baselines with the canonical fonts
         working-directory: app
         run: |
-          flutter test --no-pub --reporter expanded --update-goldens test/chat/dock/dock_golden_test.dart
-          flutter test --no-pub --reporter expanded test/chat/dock/dock_golden_test.dart
-          git diff --binary -- lib/l10n/gen test/chat/dock/goldens > "$RUNNER_TEMP/generated-ui.patch"
+          flutter test --no-pub --reporter expanded --update-goldens test/chat/dock/dock_golden_test.dart test/notify/notify_golden_test.dart
+          flutter test --no-pub --reporter expanded test/chat/dock/dock_golden_test.dart test/notify/notify_golden_test.dart
+          git diff --binary -- lib/l10n/gen test/chat/dock/goldens test/notify/goldens > "$RUNNER_TEMP/generated-ui.patch"
 
       - name: Export generator output for review, without CI modifying source control
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -202,7 +203,7 @@ jobs:
         run: |
           gradle :app:testArm64DebugUnitTest \
             --tests '*.KernelChrootGuestTest' --tests '*.KernelChrootWireTest' \
-            --tests '*.MiIslandTemplateTest' --tests '*.ProcessLaunchGuardTest'
+            --tests '*.MiIslandTemplateTest' --tests '*.LiveContentTest' --tests '*.ProcessLaunchGuardTest'
 
       - name: Build release APK (arm64, falls back to debug signing without key.properties)
         working-directory: app

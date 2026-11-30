@@ -65,6 +65,10 @@ object LiveActivity {
 
     private const val PREFS = "dsh_live"
     private const val K_ENABLED = "enabled"
+    private const val K_CUSTOM = "miIsland"
+    private const val K_AUTO_EXPAND = "miIslandAutoExpand"
+    // Also used by previous releases; replace that notification in place on upgrade.
+    private const val MI_RUN = "dsh-run"
     private const val MIN_GAP_MS = 600L
     private const val REFRESH_MS = 4 * 60_000L
     private const val TIMEOUT_MS = 10 * 60_000L
@@ -83,6 +87,8 @@ object LiveActivity {
 
     // Live thread only.
     private var shown: LiveContent? = null
+    private var lastCustom: Boolean? = null
+    private var lastAutoExpand = false
     /** Unknown at start: a post of an earlier process may still be up. */
     private var posted = true
     private var postedAt = 0L
@@ -112,10 +118,15 @@ object LiveActivity {
      * Dart's part: whether the live activity is on ([enabled], kept for phone control while no
      * engine runs), the pet pack the pictures come from, and what the agent is doing (null: nothing).
      */
-    fun update(context: Context, enabled: Boolean, packId: String?, agent: LiveContent?) {
+    fun update(context: Context, enabled: Boolean, packId: String?, agent: LiveContent?,
+               miIsland: Boolean = false, autoExpand: Boolean = false) {
         val ctx = attach(context)
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(K_ENABLED, true) != enabled) prefs.edit().putBoolean(K_ENABLED, enabled).apply()
+        if (prefs.getBoolean(K_ENABLED, true) != enabled || prefs.getBoolean(K_CUSTOM, false) != miIsland ||
+            prefs.getBoolean(K_AUTO_EXPAND, false) != autoExpand) {
+            prefs.edit().putBoolean(K_ENABLED, enabled).putBoolean(K_CUSTOM, miIsland)
+                .putBoolean(K_AUTO_EXPAND, autoExpand).apply()
+        }
         this.packId = packId?.takeIf { it.isNotEmpty() && it != "none" }
         this.agent = agent
         refresh(ctx)
@@ -192,7 +203,9 @@ object LiveActivity {
     private fun islandVendor(): Boolean = VendorSettings.vendorOf(Build.MANUFACTURER, Build.BRAND) in ISLAND_VENDORS
 
     private fun checkIsland(ctx: Context): Boolean {
-        val shows = enabled(ctx) && posts(ctx) && (XiaomiFocus.allowed(ctx) || (islandVendor() && canPromote(ctx)))
+        val custom = custom(ctx)
+        val shows = if (custom) posts(ctx, MiIslandNotifier.CHANNEL_ID) && XiaomiFocus.allowed(ctx)
+            else enabled(ctx) && posts(ctx, CHANNEL) && (XiaomiFocus.allowed(ctx) || (islandVendor() && canPromote(ctx)))
         islandAt = SystemClock.elapsedRealtime()
         islandChecking = false
         if (island != shows) {
@@ -226,6 +239,8 @@ object LiveActivity {
 
     private fun attach(context: Context): Context = context.applicationContext.also { app = it }
 
+    private fun custom(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_CUSTOM, false)
+
     private fun enabled(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_ENABLED, true)
 
     private fun canPromote(ctx: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
@@ -234,31 +249,50 @@ object LiveActivity {
     private fun nm(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     /** Notifications are allowed and the live channel is above 最低 (a minimum-importance channel is never promoted to the island). */
-    private fun posts(ctx: Context): Boolean = runCatching {
+    private fun posts(ctx: Context, channel: String): Boolean = runCatching {
         val nm = nm(ctx)
         nm.areNotificationsEnabled() &&
-            (nm.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_DEFAULT) > NotificationManager.IMPORTANCE_MIN
+            (nm.getNotificationChannel(channel)?.importance ?: NotificationManager.IMPORTANCE_DEFAULT) > NotificationManager.IMPORTANCE_MIN
     }.getOrDefault(false)
 
     private fun apply() {
         val ctx = app ?: return
         checkIsland(ctx)
-        val content = if (enabled(ctx) && (canPromote(ctx) || XiaomiFocus.allowed(ctx))) {
-            LiveContent.pick(phoneContent(ctx), agent)
-        } else {
-            null
+        val mi = custom(ctx)
+        val auto = mi && ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_AUTO_EXPAND, false)
+        val active = if (mi) posts(ctx, MiIslandNotifier.CHANNEL_ID) else enabled(ctx) && (canPromote(ctx) || XiaomiFocus.allowed(ctx))
+        val content = if (active) LiveContent.pick(phoneContent(ctx), agent) else null
+        // Only one renderer owns the live card. Remove the previous format (also after
+        // process recreation); never remove two copies of the current card just to update it.
+        if (lastCustom != mi) {
+            if (mi) nm(ctx).cancel(ID) else MiIslandNotifier.hide(ctx, MI_RUN)
+            shown = null
+            posted = true  // an older process may have left a notification on this channel
+            lastCustom = mi
         }
         if (content == null) {
             handler.removeCallbacks(repost)
-            if (posted) nm(ctx).cancel(ID)
+            if (posted) {
+                if (mi) MiIslandNotifier.hide(ctx, MI_RUN) else nm(ctx).cancel(ID)
+            }
             posted = false
             shown = null
             return
         }
-        if (content == shown) return
-        runCatching { post(ctx, content) }.onFailure { return }
+        if (content == shown && lastAutoExpand == auto) return
+        runCatching {
+            if (mi) {
+                val color = ThemeAccent.notificationColor(ctx)
+                MiIslandNotifier.show(ctx, MI_RUN, content.title, content.text, content.chip.orEmpty(),
+                    progressPercent = null, ongoing = !content.ending, autoExpand = auto,
+                    controls = phoneActions(ctx, content), contentIntent = openIntent(ctx, content),
+                    publicVersion = publicVersion(ctx, content, color, MiIslandNotifier.CHANNEL_ID),
+                    timeoutMs = if (content.ending) ENDING_TIMEOUT_MS else TIMEOUT_MS)
+            } else post(ctx, content)
+        }.onFailure { return }
         posted = true
         shown = content
+        lastAutoExpand = auto
         postedAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(repost)
         if (!content.ending) handler.postDelayed(repost, REFRESH_MS)
@@ -328,28 +362,33 @@ object LiveActivity {
         } else {
             builder.setStyle(Notification.BigTextStyle().bigText(c.text))
         }
-        if (c.kind == LiveContent.Kind.PHONE && c.phoneTaskId != null) {
-            // 暂停 / 继续 first, as on the floating bar; 停止 after it.
-            val pause = PendingIntent.getService(
-                ctx, ID + 1, DshService.phonePauseIntent(ctx, c.phoneTaskId, !c.phonePaused),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            val pauseLabel = AppStrings.get(ctx, if (c.phonePaused) R.string.live_phone_resume else R.string.live_phone_pause)
-            builder.addAction(Notification.Action.Builder(null, pauseLabel, pause).build())
-            val stop = PendingIntent.getService(
-                ctx, ID, DshService.phoneStopIntent(ctx, c.phoneTaskId),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            builder.addAction(Notification.Action.Builder(null, AppStrings.get(ctx, R.string.service_stop_phone), stop).build())
-        }
+        phoneActions(ctx, c).forEach { (_, action) -> builder.addAction(action) }
         val icon = picture?.let(Icon::createWithBitmap) ?: Icon.createWithResource(ctx, R.mipmap.ic_launcher)
         XiaomiFocus.apply(ctx, builder, c, icon)
         nm.notify(ID, builder.build())
     }
 
+    /** Bound to the native task ID through Intent.data. Pause and resume have distinct
+     * identities: refreshing a card never turns an old pause tap into a resume. */
+    private fun phoneActions(ctx: Context, c: LiveContent): List<Pair<String, Notification.Action>> =
+        c.phoneControls().map { (id, action) ->
+            val (requestCode, intent, label) = when (action) {
+                LiveContent.PhoneAction.PAUSE -> Triple(ID + 1, DshService.phonePauseIntent(ctx, id, true), R.string.live_phone_pause)
+                LiveContent.PhoneAction.RESUME -> Triple(ID + 3, DshService.phonePauseIntent(ctx, id, false), R.string.live_phone_resume)
+                LiveContent.PhoneAction.STOP -> Triple(ID, DshService.phoneStopIntent(ctx, id), R.string.service_stop_phone)
+            }
+            val pending = PendingIntent.getService(ctx, requestCode, intent, PendingIntent.FLAG_IMMUTABLE)
+            val icon = when (action) {
+                LiveContent.PhoneAction.PAUSE -> android.R.drawable.ic_media_pause
+                LiveContent.PhoneAction.RESUME -> android.R.drawable.ic_media_play
+                LiveContent.PhoneAction.STOP -> android.R.drawable.ic_menu_close_clear_cancel
+            }
+            action.key to Notification.Action.Builder(Icon.createWithResource("android", icon), AppStrings.get(ctx, label), pending).build()
+        }
+
     /** The lock screen's version when it hides sensitive content: no title, no line. */
-    private fun publicVersion(ctx: Context, c: LiveContent, color: Int): Notification {
-        val builder = Notification.Builder(ctx, CHANNEL)
+    private fun publicVersion(ctx: Context, c: LiveContent, color: Int, channel: String = CHANNEL): Notification {
+        val builder = Notification.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_dsh)
             .setColor(color)
             .setContentTitle(AppStrings.APP_NAME)

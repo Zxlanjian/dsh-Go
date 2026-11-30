@@ -299,6 +299,13 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
                 value: prefs.miIsland,
                 onChanged: on ? (v) => unawaited(notifier.setMiIsland(v)) : null,
               ),
+              // New-notification auto-expand: only meaningful while the island is on.
+              SettingsSwitchTile(
+                title: l10n.miIslandAutoExpandTitle,
+                subtitle: l10n.miIslandAutoExpandSubtitle,
+                value: prefs.miIslandAutoExpand,
+                onChanged: on && prefs.miIsland ? (v) => unawaited(notifier.setMiIslandAutoExpand(v)) : null,
+              ),
             ],
           ),
         SettingsSection(

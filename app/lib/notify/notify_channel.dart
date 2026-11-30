@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 
 import '../state/hosts_state.dart';
 import 'live_activity.dart';
-import 'mi_island.dart';
 
 /// Whether the system lets DSH's chat notifications through.
 class NotifySystemStatus {
@@ -217,20 +216,47 @@ class NotifyAction {
 /// it shows, and what the agent does ([LiveActivity]; null: nothing).
 @immutable
 class LivePush {
-  const LivePush({required this.enabled, this.packId, this.activity});
+  const LivePush({
+    required this.enabled,
+    this.packId,
+    this.activity,
+    this.miIsland = false,
+    this.miIslandAutoExpand = false,
+  });
 
   final bool enabled;
   final String? packId;
   final LiveActivity? activity;
 
-  Map<String, Object?> toMap() => {'enabled': enabled, 'packId': ?packId, 'activity': ?activity?.toMap()};
+  /// The 小米岛 (HyperOS focus-notification island) style, Android only. When on,
+  /// the native side draws the island instead of the old live-activity style,
+  /// so the same run shows once rather than two styles.
+  final bool miIsland;
+
+  /// Open the island card by itself when a new notification arrives.
+  final bool miIslandAutoExpand;
+
+  Map<String, Object?> toMap() => {
+    'enabled': enabled,
+    'packId': ?packId,
+    'activity': ?activity?.toMap(),
+    // Old / non-Android maps stay exactly as they were: the two fields ride
+    // along only when the island style is chosen.
+    if (miIsland) 'miIsland': true,
+    if (miIsland) 'miIslandAutoExpand': miIslandAutoExpand,
+  };
 
   @override
   bool operator ==(Object other) =>
-      other is LivePush && other.enabled == enabled && other.packId == packId && other.activity == activity;
+      other is LivePush &&
+      other.enabled == enabled &&
+      other.packId == packId &&
+      other.activity == activity &&
+      other.miIsland == miIsland &&
+      other.miIslandAutoExpand == miIslandAutoExpand;
 
   @override
-  int get hashCode => Object.hash(enabled, packId, activity);
+  int get hashCode => Object.hash(enabled, packId, activity, miIsland, miIslandAutoExpand);
 }
 
 /// What the phone offers the live activity.
@@ -394,13 +420,12 @@ class NotifyChannel {
     }
   }
 
-  /// Tells the live activity what to show (see [LivePush]).
-  Future<void> live(LivePush push) {
-    // Optional second path: the 小米通知岛 (native, hand-written) — off by default, so the real-time
-    // activity and this island don't each post a notification for the same run.
-    if (MiIsland.enabled) unawaited(MiIsland.forwardActivity(activity: push.activity));
-    return _call('live', push.toMap());
-  }
+  /// Tells the live activity what to show (see [LivePush]). A single
+  /// `dsh/notify:live` call is the only publish path: the native side picks the
+  /// one engine and style (the 小米岛 when [LivePush.miIsland] is on) and prefers
+  /// the real phone content, so the old parallel 小米岛 bridge no longer fires
+  /// from here (it stays available for manual use).
+  Future<void> live(LivePush push) => _call('live', push.toMap());
 
   /// [live] on iOS, with what only iOS draws itself (live_activity_state.dart):
   /// the pet's still, the theme's colours, the words on the card.
