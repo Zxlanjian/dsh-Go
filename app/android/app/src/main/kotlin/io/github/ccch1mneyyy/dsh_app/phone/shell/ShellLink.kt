@@ -72,5 +72,17 @@ internal class ShellLink(
                 Bundles.unmarshal(ShellWire.read(input) ?: throw IOException("transportLost"))
             }, { !stream.isClosed }, { stream.close() })
         }
+
+        /** Same wire protocol over a su-started child's stdin/stdout; UID 0 is the root identity. */
+        fun root(process: Process, backend: String = "root"): ShellLink {
+            var synced = false
+            val input = process.inputStream
+            val output = process.outputStream
+            return ShellLink(backend, { request ->
+                if (!synced) { ShellWire.sync(input); synced = true }
+                ShellWire.write(output, Bundles.marshal(request))
+                Bundles.unmarshal(ShellWire.read(input) ?: throw IOException("transportLost"))
+            }, { process.isAlive }, { runCatching { process.destroyForcibly() } })
+        }
     }
 }

@@ -58,7 +58,7 @@ object PhoneAndroidShell {
         if (executor == null) return failure("unsupported")
         return executor.execute(owner.taskId, request.command, request.timeoutMs, ::live) { backend, uid ->
             if (!live()) Decision.STOP
-            else if (!(backend == "adb" && uid == 2000 || backend == "shizuku" && uid in setOf(0, 2000))) Decision.DENY
+            else if (!(backend == "adb" && uid == 2000 || backend == "shizuku" && uid in setOf(0, 2000) || backend == "root" && uid == 0)) Decision.DENY
             else if (tasks.hasGrant(null, GRANT)) Decision.ALLOW_ONCE
             // 授权方式为「本轮自动」或「始终信任」：在 live()/backend/UID 校验通过后直接放行，不再逐条确认。
             else if (approvalMode() != "ask") Decision.ALLOW_ONCE

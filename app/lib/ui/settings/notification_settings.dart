@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../phone/android_shell_channel.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/android_features.dart';
 import '../../state/live_activity_state.dart';
@@ -192,6 +193,21 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
     if (!opened) _settingsFailed();
   }
 
+  /// 小米岛依赖 Shizuku：未安装/未运行/未授权时提示并拒绝开启。
+  Future<void> _toggleMiIsland(bool value) async {
+    if (value) {
+      final status = await const AndroidShellChannel().status();
+      if (!status.shizuku.granted) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.miIslandNeedsShizuku)),
+        );
+        return;
+      }
+    }
+    await ref.read(notifyPrefsProvider.notifier).setMiIsland(value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -297,7 +313,7 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
                 title: l10n.miIslandTitle,
                 subtitle: l10n.miIslandSubtitle,
                 value: prefs.miIsland,
-                onChanged: on ? (v) => unawaited(notifier.setMiIsland(v)) : null,
+                onChanged: on ? (v) => unawaited(_toggleMiIsland(v)) : null,
               ),
               // New-notification auto-expand: only meaningful while the island is on.
               SettingsSwitchTile(

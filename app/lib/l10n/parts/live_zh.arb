@@ -39,6 +39,7 @@
   "miIslandTitle": "小米岛样式（HyperOS）",
   "miIslandSubtitle": "在小米 HyperOS 上用焦点通知岛显示运行进度；其它机型仍显示普通进度通知",
   "miIslandFooter": "需要 HyperOS 2 起。开启后由小米岛替代上面的「实时活动」样式，同一条进度只显示小米岛，不再重复出现两种样式",
+  "miIslandNeedsShizuku": "开启小米岛需要先安装、启动并授权 Shizuku。",
   "miIslandAutoExpandTitle": "新通知自动展开",
   "miIslandAutoExpandSubtitle": "新通知到达时自动展开小米岛卡片；关闭时保持收起，下拉查看"
 }
