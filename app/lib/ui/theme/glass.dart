@@ -150,8 +150,10 @@ class GlassSurface extends StatelessWidget {
     if (uiTraceEnabled) {
       uiTrace('glass', 'build', {'tier': tier.name, 'blur': useBlur, 'grouped': grouped});
     }
+    // Sliding: an opaque version of the glass tint, not the paler fallbackFill, so a panel
+    // does not flash bright white while it moves and then turn grey once it settles.
     final fill = useBlur
-        ? Color.lerp(s.fallbackFill, s.fill, settled ?? 1)!
+        ? Color.lerp(s.fill.withValues(alpha: 1), s.fill, settled ?? 1)!
         : (reduce || s.blurs ? s.fallbackFill : s.fill);
     final shape = _shape;
     final textDirection = Directionality.maybeOf(context);
