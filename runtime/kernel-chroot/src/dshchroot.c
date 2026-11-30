@@ -12,26 +12,28 @@
  * context come from the trusted service (own package + Binder caller's /proc label); this
  * program re-validates them and refuses anything that does not match.
  *
- * Process topology (three roles; the PID-namespace init is a small reaper, NOT the guest):
+ * Process topology (three roles). No PID namespace is used: many Android kernels disable
+ * CLONE_NEWPID (unshare returns EINVAL), so isolation is a private mount namespace plus a
+ * dedicated process group with a child subreaper, torn down with killpg(-pgid).
  *
  *   outer (host PID ns, root, this program)
  *     - validates argv/paths, opens+owner-checks appDataDir/{files,runtime,rootfs}, pins the
  *       rootfs by fd;
- *     - unshare(CLONE_NEWNS)+MS_REC|MS_PRIVATE, then unshare(CLONE_NEWPID) — a PID namespace
- *       is REQUIRED (fail closed; no process-group fallback: after setsid that leaves strays);
- *     - creates a lifetime pipe; it alone keeps the CLOEXEC write end; forks PID 1; keeps the
- *       write end open while stdin (from the supervisor) is open, discarding its bytes.
- *       Closing stdin, a signal, or the outer dying (kernel closes its fds) closes the write
- *       end, which is the single teardown signal. On teardown it waits for PID 1 to finish.
+ *     - unshare(CLONE_NEWNS)+MS_REC|MS_PRIVATE (mount namespace only);
+ *     - creates a lifetime pipe; it alone keeps the CLOEXEC write end; forks the reaper and
+ *       puts it in its own process group (setpgid); keeps the write end open while stdin (from
+ *       the supervisor) is open, discarding its bytes. Closing stdin, a signal, or the outer
+ *       dying (kernel closes its fds) closes the write end (the single teardown signal). On
+ *       teardown it killpg(-pgid)s the whole group and reaps the reaper.
  *
- *   PID 1 reaper (first fork in the new PID ns)
- *     - closes the write end (so the guest never inherits it), keeps the read end;
- *     - forks the guest main process, then loops: poll(read) for EOF, waitpid(-1) to reap
- *       (including grandchildren reparented to it); when the guest main exits it records the
- *       exit code and _exit()s with it. When PID 1 exits, the kernel SIGKILLs every remaining
- *       process in the namespace, so the whole engine subtree disappears (no killing by name).
+ *   reaper (leader of the guest process group)
+ *     - closes the write end (so the guest never inherits it), keeps the read end; sets
+ *       PR_SET_CHILD_SUBREAPER so orphaned grandchildren reparent to it;
+ *     - forks the guest main process, then loops: poll(read) for EOF, waitpid(-1) to reap;
+ *       when the guest main exits it records the exit code and _exit()s with it; on lifetime
+ *       EOF it killpg(-getpgrp(), SIGKILL)s the group (guest + descendants + itself).
  *
- *   guest (child of PID 1)
+ *   guest (child of the reaper, same process group)
  *     - closes the read end; writes the app SELinux exec context via the *host* procfs
  *       (/proc/self/attr/exec) BEFORE chroot — no libselinux, no guest /sys, no guest lib;
  *     - opens the trusted host /dev/null for the guest's stdin;
@@ -103,6 +105,9 @@
 #endif
 #ifndef PR_CAP_AMBIENT_CLEAR_ALL
 #define PR_CAP_AMBIENT_CLEAR_ALL 4
+#endif
+#ifndef PR_SET_CHILD_SUBREAPER
+#define PR_SET_CHILD_SUBREAPER 36
 #endif
 #ifndef O_PATH
 #define O_PATH 010000000
@@ -393,6 +398,9 @@ static int exit_code_from(int status) {
 /* PID 1 of the new namespace: fork the guest, reap everything, propagate the guest code. */
 static _Noreturn void reaper_main(int read_fd, int rootfs_fd, uid_t uid,
                                   const char *selinux_context, char **guest_argv) {
+    /* Adopt grandchildren whose parent dies (with no PID namespace they would otherwise be
+     * reparented outside our group) so waitpid(-1) below reaps them. */
+    (void)prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
     pid_t main_child = fork();
     if (main_child < 0) die("fork-guest", errno);
     if (main_child == 0) {
@@ -422,7 +430,12 @@ static _Noreturn void reaper_main(int read_fd, int rootfs_fd, uid_t uid,
         if (pr > 0 && (p.revents & (POLLIN | POLLHUP | POLLERR))) {
             char b;
             ssize_t n = read(read_fd, &b, 1);
-            if (n <= 0) _exit(0); /* lifetime owner gone -> teardown; kernel kills the subtree */
+            if (n <= 0) {
+                /* Lifetime owner gone: SIGKILL our whole process group (guest + descendants),
+                 * which also terminates this reaper; the parent reaps it. */
+                kill(-getpgrp(), SIGKILL);
+                _exit(0);
+            }
         }
     }
 }
@@ -479,7 +492,9 @@ int main(int argc, char **argv) {
     int lifetime[2];
     if (pipe2(lifetime, O_CLOEXEC) != 0) die("pipe", errno);
 
-    /* Private mount namespace, then a private PID namespace (required; fail closed). */
+    /* Private mount namespace only. No PID namespace: this Android kernel disables
+     * CLONE_NEWPID (unshare returns EINVAL), so isolation uses the mount ns plus a dedicated
+     * process group (setpgid on the reaper) with a child subreaper, torn down via killpg. */
     if (unshare(CLONE_NEWNS) != 0) die("unshare-mount", errno);
     if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0) die("mount-private", errno);
     /* An fd opened before CLONE_NEWNS names a mount in the previous namespace.
@@ -490,7 +505,6 @@ int main(int argc, char **argv) {
     if (fstat(original_root, &before) != 0 || fstat(rootfs_fd, &after) != 0) die("rootfs-stat", errno);
     if (before.st_dev != after.st_dev || before.st_ino != after.st_ino) die("rootfs-replaced", ESTALE);
     close(original_root);
-    if (unshare(CLONE_NEWPID) != 0) die("unshare-pid", errno);
 
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
@@ -520,9 +534,15 @@ int main(int argc, char **argv) {
     if (pid1 < 0) die("fork", errno);
     if (pid1 == 0) {
         close(lifetime[1]);
+        /* Leader of a fresh process group: the whole guest subtree inherits this pgid, so a
+         * single killpg(-pid1) can SIGKILL all of it without a PID namespace. */
+        if (setpgid(0, 0) != 0) die("setpgid-reaper", errno);
         reaper_main(lifetime[0], rootfs_fd, uid, selinux_context, guest_argv);
         /* not reached */
     }
+    /* Also set it from the parent to close the race before teardown can run (ignore benign
+     * EACCES/ESRCH from the child having already done so or exited). */
+    (void)setpgid(pid1, pid1);
     close(lifetime[0]);
     close(rootfs_fd);
     close_fds_except(lifetime[1]); /* shed inherited host fds; keep only the lifetime write end */
@@ -539,11 +559,12 @@ int main(int argc, char **argv) {
         p.events = POLLIN;
         p.revents = 0;
         pid_t previous = waitpid(pid1, &status, WNOHANG);
-        if (previous == pid1) return exit_code_from(status);
+        if (previous == pid1) { kill(-pid1, SIGKILL); return exit_code_from(status); }
         int pr = ppoll(&p, 1, NULL, &wait_mask);
         pid_t w = waitpid(pid1, &status, WNOHANG);
         if (w == pid1) {
             close(lifetime[1]);
+            kill(-pid1, SIGKILL);
             return exit_code_from(status);
         }
         if (pr > 0 && (p.revents & (POLLIN | POLLHUP | POLLERR))) {
@@ -555,20 +576,22 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* Teardown: close the lifetime write end; PID 1 sees EOF, exits, kernel clears the subtree. */
+    /* Teardown: close the lifetime write end (the reaper then SIGKILLs its process group),
+     * and independently killpg the whole group so nothing in the guest subtree survives. */
     close(lifetime[1]);
     int ws = 0;
     pid_t w;
     for (int i = 0; i < 100; i++) { /* up to ~10s */
         w = waitpid(pid1, &ws, WNOHANG);
-        if (w == pid1) return exit_code_from(ws);
+        if (w == pid1) { kill(-pid1, SIGKILL); return exit_code_from(ws); }
         struct pollfd q;
         q.fd = -1;
         q.events = 0;
         q.revents = 0;
         poll(&q, 1, 100);
     }
-    kill(pid1, SIGKILL);
+    kill(-pid1, SIGKILL);   /* whole process group */
     waitpid(pid1, &ws, 0);
+    kill(-pid1, SIGKILL);   /* sweep any group members left after the leader exited */
     return 0;
 }
