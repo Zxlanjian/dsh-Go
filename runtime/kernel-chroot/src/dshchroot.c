@@ -432,6 +432,27 @@ static void on_signal(int signo) {
     g_stop = 1;
 }
 
+static int open_app_rootfs(const char *app_data, uid_t uid) {
+    /* Resolve and owner-check appDataDir -> files -> runtime -> rootfs; pin the rootfs by fd. */
+    int app_fd = open_abs_dir_nofollow(app_data);
+    if (app_fd < 0) die("appdata-open", errno);
+    require_dir_owned_by(app_fd, uid, "appdata-owner");
+    int files_fd = open_dir_at(app_fd, "files");
+    if (files_fd < 0) die("open-files", errno);
+    require_dir_owned_by(files_fd, uid, "files-owner");
+    int runtime_fd = open_dir_at(files_fd, "runtime");
+    if (runtime_fd < 0) die("open-runtime", errno);
+    require_dir_owned_by(runtime_fd, uid, "runtime-owner");
+    int rootfs_fd = open_dir_at(runtime_fd, "rootfs");
+    if (rootfs_fd < 0) die("open-rootfs", errno);
+    require_dir_owned_by(rootfs_fd, uid, "rootfs-owner");
+    close(files_fd);
+    close(runtime_fd);
+    close(app_fd);
+
+    return rootfs_fd;
+}
+
 int main(int argc, char **argv) {
     static char *empty_env[] = {NULL};
     environ = empty_env; /* clear the host environment at entry */
@@ -451,22 +472,8 @@ int main(int argc, char **argv) {
         die("uid", EINVAL);
     uid_t uid = (uid_t)uid_ul;
 
-    /* Resolve and owner-check appDataDir -> files -> runtime -> rootfs; pin the rootfs by fd. */
-    int app_fd = open_abs_dir_nofollow(app_data);
-    if (app_fd < 0) die("appdata-open", errno);
-    require_dir_owned_by(app_fd, uid, "appdata-owner");
-    int files_fd = open_dir_at(app_fd, "files");
-    if (files_fd < 0) die("open-files", errno);
-    require_dir_owned_by(files_fd, uid, "files-owner");
-    int runtime_fd = open_dir_at(files_fd, "runtime");
-    if (runtime_fd < 0) die("open-runtime", errno);
-    require_dir_owned_by(runtime_fd, uid, "runtime-owner");
-    int rootfs_fd = open_dir_at(runtime_fd, "rootfs");
-    if (rootfs_fd < 0) die("open-rootfs", errno);
-    require_dir_owned_by(rootfs_fd, uid, "rootfs-owner");
-    close(files_fd);
-    close(runtime_fd);
-    close(app_fd);
+    /* Validate before any privileged setup; pin this exact tree across unshare. */
+    int original_root = open_app_rootfs(app_data, uid);
 
     /* Lifetime pipe: outer alone keeps the CLOEXEC write end. */
     int lifetime[2];
@@ -475,6 +482,14 @@ int main(int argc, char **argv) {
     /* Private mount namespace, then a private PID namespace (required; fail closed). */
     if (unshare(CLONE_NEWNS) != 0) die("unshare-mount", errno);
     if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0) die("mount-private", errno);
+    /* An fd opened before CLONE_NEWNS names a mount in the previous namespace.
+     * Mounting on /proc/self/fd/<that fd> returns EINVAL (or misses our new mounts).
+     * Walk again in the private tree, without following links, and match the pinned inode. */
+    int rootfs_fd = open_app_rootfs(app_data, uid);
+    struct stat before, after;
+    if (fstat(original_root, &before) != 0 || fstat(rootfs_fd, &after) != 0) die("rootfs-stat", errno);
+    if (before.st_dev != after.st_dev || before.st_ino != after.st_ino) die("rootfs-replaced", ESTALE);
+    close(original_root);
     if (unshare(CLONE_NEWPID) != 0) die("unshare-pid", errno);
 
     struct sigaction sa;
