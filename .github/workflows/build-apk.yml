@@ -54,21 +54,32 @@ jobs:
           key: build-apk-runtime-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
           restore-keys: build-apk-runtime-
 
-      # Built once; both debug and release flavor bundles reuse runtime/out. The
-      # downloads come from public mirrors (Tsinghua) that occasionally return
-      # 503; each fetch already retries, and a full re-run re-fetches only what is
-      # still missing from runtime/.cache, so retry the whole step a few times.
-      - name: Build the arm64 runtime
+      # The runtime bundle (Ubuntu rootfs + Node + deps) is what makes this build
+      # slow and mirror-dependent. Prefer the upstream project's already-built
+      # arm64 runtime artifact (no Tsinghua downloads); fall back to building it
+      # locally with retries only if that artifact is unavailable.
+      - name: Obtain the arm64 runtime (prebuilt from upstream, else build)
+        env:
+          UPSTREAM_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
         run: |
+          mkdir -p runtime/out/arm64-v8a
+          if [ -n "$UPSTREAM_TOKEN" ]; then
+            echo "Fetching prebuilt runtime-arm64-v8a from upstream ccch1mneyyy/dsh-Go"
+            if GH_TOKEN="$UPSTREAM_TOKEN" gh run download 46295301584 \
+                 --repo ccch1mneyyy/dsh-Go --name runtime-arm64-v8a \
+                 --dir runtime/out/arm64-v8a \
+               && [ -d runtime/out/arm64-v8a/assets ] && [ -d runtime/out/arm64-v8a/jniLibs ]; then
+              echo "prebuilt runtime ready: $(du -sh runtime/out/arm64-v8a | cut -f1)"
+              exit 0
+            fi
+            echo "prebuilt runtime unavailable; building from source"
+          fi
           for attempt in 1 2 3 4; do
             echo "::group::runtime build attempt $attempt"
-            if runtime/build-runtime.sh arm64-v8a; then
-              echo "::endgroup::"; echo "runtime build OK on attempt $attempt"; exit 0
-            fi
-            echo "::endgroup::"; echo "attempt $attempt failed; backing off"
-            sleep $((attempt * 25))
+            if runtime/build-runtime.sh arm64-v8a; then echo "::endgroup::"; exit 0; fi
+            echo "::endgroup::"; echo "attempt $attempt failed; backing off"; sleep $((attempt * 25))
           done
-          echo "runtime build failed after 4 attempts"; exit 1
+          echo "runtime build failed after retries"; exit 1
 
       - name: Save the runtime download cache
         if: steps.cache.outputs.cache-hit != 'true'
