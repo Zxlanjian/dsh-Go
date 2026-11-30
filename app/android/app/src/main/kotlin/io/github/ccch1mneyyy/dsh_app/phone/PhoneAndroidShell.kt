@@ -2,7 +2,7 @@ package io.github.ccch1mneyyy.dsh_app.phone
 
 /** The native backend is selected only by App settings, never by model arguments. */
 fun interface PhoneShellExecutor {
-    fun execute(ownerId: Long, command: String, timeoutMs: Long, stillWanted: () -> Boolean,
+    fun execute(ownerId: Long, command: String, timeoutMs: Long, identity: String?, stillWanted: () -> Boolean,
                 confirm: (String, Int) -> Decision): Map<String, Any?>
 }
 
@@ -14,16 +14,19 @@ object PhoneAndroidShell {
 
     /** 本轮允许 key for shell commands (they have no target app). */
     const val GRANT = "android-shell"
-    data class Request(val command: String, val timeoutMs: Long)
+    data class Request(val command: String, val timeoutMs: Long, val identity: String? = null)
 
     fun parse(args: Args): Request? {
-        if (!args.onlyKeys("command", "timeout_ms")) return null
+        if (!args.onlyKeys("command", "timeout_ms", "identity")) return null
         val command = args.strictText("command") ?: return null
         if (!validCommand(command)) return null
         val timeout = if (args.provided("timeout_ms")) args.strictInt("timeout_ms")?.toLong() ?: return null
             else DEFAULT_TIMEOUT_MS
         if (timeout !in 100L..MAX_TIMEOUT_MS) return null
-        return Request(command, timeout)
+        val identity = if (args.provided("identity")) {
+            args.strictText("identity")?.takeIf { it == "shizuku" || it == "root" } ?: return null
+        } else null
+        return Request(command, timeout, identity)
     }
 
     fun validCommand(command: String): Boolean = command.isNotBlank() &&
@@ -56,7 +59,7 @@ object PhoneAndroidShell {
         if (locked()) return failure("locked")
         if (!tasks.isCurrent(owner) || tasks.isPaused || Thread.currentThread().isInterrupted) return failure("stopped")
         if (executor == null) return failure("unsupported")
-        return executor.execute(owner.taskId, request.command, request.timeoutMs, ::live) { backend, uid ->
+        return executor.execute(owner.taskId, request.command, request.timeoutMs, request.identity, ::live) { backend, uid ->
             if (!live()) Decision.STOP
             else if (!(backend == "adb" && uid == 2000 || backend == "shizuku" && uid in setOf(0, 2000) || backend == "root" && uid == 0)) Decision.DENY
             else if (tasks.hasGrant(null, GRANT)) Decision.ALLOW_ONCE

@@ -128,18 +128,22 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
         ownerId: Long,
         command: String,
         timeoutMs: Long,
+        identity: String? = null,
         stillWanted: () -> Boolean,
         confirm: (backend: String, uid: Int) -> Decision,
     ): Map<String, Any?> {
         ShellProtocol.commandError(command)?.let { return ShellProtocol.failure(it) }
         ShellProtocol.timeoutError(timeoutMs)?.let { return ShellProtocol.failure(it) }
+        // A per-command identity (root/shizuku) overrides the configured backend for this call only.
+        val chosen = identity?.takeIf { it == "root" || it == "shizuku" } ?: backend
         val lease = synchronized(guard) {
             if (!enabled) return ShellProtocol.failure("disabled")
             if (setupBusy || active != null) return ShellProtocol.failure("busy")
-            Lease(ownerId, generation, backend).also { active = it }
+            Lease(ownerId, generation, chosen).also { active = it }
         }
         fun wanted(): Boolean = runCatching { stillWanted() }.getOrDefault(false) && synchronized(guard) {
-            active === lease && !lease.cancelled && enabled && generation == lease.generation && backend == lease.backend
+            // generation already changes on configure(), so a per-command identity is safe here.
+            active === lease && !lease.cancelled && enabled && generation == lease.generation
         }
         var restoreInterrupt = false
         try {

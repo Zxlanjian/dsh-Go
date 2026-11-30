@@ -30,7 +30,7 @@ class PhoneAndroidShellTest {
         var capturedLive: (() -> Boolean)? = null
         val asks = mutableListOf<ConfirmRequest>()
         val statuses = mutableListOf<String?>()
-        val executor = PhoneShellExecutor { ownerId, command, timeoutMs, stillWanted, confirm ->
+        val executor = PhoneShellExecutor { ownerId, command, timeoutMs, _, stillWanted, confirm ->
             executorCalls++
             capturedOwner = ownerId
             capturedCommand = command

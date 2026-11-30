@@ -1137,8 +1137,8 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
 
     override fun system(): SystemApi = system
 
-    override fun androidShell(): PhoneShellExecutor = PhoneShellExecutor { ownerId, command, timeoutMs, live, confirm ->
-        shell.execute(ownerId, command, timeoutMs, live, confirm)
+    override fun androidShell(): PhoneShellExecutor = PhoneShellExecutor { ownerId, command, timeoutMs, identity, live, confirm ->
+        shell.execute(ownerId, command, timeoutMs, identity, live, confirm)
     }
 
     override fun shellApprovalMode(): String = shell.approvalMode()
