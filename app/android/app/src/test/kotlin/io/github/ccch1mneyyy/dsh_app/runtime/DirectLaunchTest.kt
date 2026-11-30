@@ -87,6 +87,15 @@ class DirectLaunchTest {
         assertFalse(pref(false).enabled)
     }
 
+    @Test fun tawcrootIsTheDefaultWhereAvailableUnlessDirectChosen() {
+        // A fresh install/upgrader with no explicit choice: tawcroot (chroot semantics) is on.
+        assertTrue(DirectLaunch.tawcDefaultSaved(available = true, directSaved = false))
+        // A build without tawcroot, or a phone below Android 10: PRoot stays the default.
+        assertFalse(DirectLaunch.tawcDefaultSaved(available = false, directSaved = false))
+        // Direct was chosen: tawcroot yields, and only one launch is on at a time.
+        assertFalse(DirectLaunch.tawcDefaultSaved(available = true, directSaved = true))
+    }
+
     @Test fun aFailedDirectLaunchHoldsOnlyForTheRuntimeItFailedWith() {
         val failed = DirectLaunch.Preference(saved = true, available = true, failedRuntime = "r1", runtime = "r1")
         assertTrue(failed.requested)

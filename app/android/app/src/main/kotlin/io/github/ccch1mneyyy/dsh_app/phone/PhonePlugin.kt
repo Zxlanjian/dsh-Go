@@ -211,6 +211,14 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
                     result.success(mapOf("ok" to false, "errorCode" to "disabled"))
                 } else async(result, shortControl = true) { control.shell.configure(enabled, backend!!) }
             }
+            "setAndroidShellApproval" -> {
+                val args = call.arguments as? Map<*, *>
+                val approval = args?.get("approval") as? String
+                if (args?.keys != setOf("approval") || approval == null ||
+                    approval !in setOf("ask", "turn", "always")) {
+                    result.success(mapOf("ok" to false, "errorCode" to "invalidArguments"))
+                } else async(result, shortControl = true) { control.shell.setApproval(approval) }
+            }
             "androidShellRequestPermission" -> async(result) { control.shell.requestShizukuPermission() }
             "androidShellStartPairing" -> async(result) { control.shell.startAdbPairing() }
             "androidShellPair" -> {

@@ -149,6 +149,15 @@ class DeviceAttachmentPicker implements AttachmentPicker {
 
   @override
   Future<List<DraftAttachment>> pickImages({required int limit}) async {
+    // 相册入口应打开系统完整图库（ACTION_GET_CONTENT：相机、截图、各相册目录、
+    // SD 卡都在内），而不是受限的 Android Photo Picker（PickVisualMedia 只聚合
+    // 它已索引的媒体、没有相册分类）。image_picker_android 的
+    // `useAndroidPhotoPicker` 开关控制这一点：置 false 即回到完整相册。
+    // 注意：Android 16+ 在平台层强制 Photo Picker（见 image_picker_android
+    // 0.8.13+22 的修复），该开关只在 Android 13–15 上生效。
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      (ImagePicker.platform as dynamic).useAndroidPhotoPicker = false;
+    }
     final picked = await ImagePicker().pickMultiImage(
       maxWidth: _maxSide,
       maxHeight: _maxSide,

@@ -147,9 +147,10 @@ class ComposerCapsule extends ConsumerWidget {
 ///
 /// The first capsule lines up with the composer's edge, but the scrolling
 /// band reaches [bleed] further on each side (the screen's gutter) and
-/// [shadowRoom] above and below, so the glass shadows are never cut and
-/// capsules slide out under the screen's edge, not the composer's. A
-/// [leading] widget stays put at the left; the band starts after it.
+/// [shadowRoom] below, so the glass shadows are never cut and capsules slide
+/// out under the screen's edge, not the composer's. Nothing overscans above
+/// the row (a capsule's shadow only falls downward). A [leading] widget stays
+/// put at the left; the band starts after it.
 class ComposerCapsuleRow extends StatelessWidget {
   const ComposerCapsuleRow({super.key, required this.items, this.leading, this.bleed = 12});
 
@@ -167,19 +168,25 @@ class ComposerCapsuleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final leading = this.leading;
+    // One capsule per id: a repeated id (a plugin listing the same action
+    // twice, or ui.json and a plugin colliding) would hand two capsules the
+    // same ValueKey, which Flutter reuses as a single element — they then stack
+    // in one spot and their glass shadows smear into a grey block. Keep the
+    // order, drop the repeats, cap at the row's limit.
+    final items = _dedupe(this.items);
     return Padding(
       padding: const EdgeInsets.only(bottom: CapsuleMetrics.below),
       child: SizedBox(
         height: CapsuleMetrics.height,
         child: leading == null
-            ? _band(left: bleed)
+            ? _band(left: bleed, items: items)
             : Row(
                 children: [
                   leading,
                   if (items.isNotEmpty) ...[
                     const SizedBox(width: CapsuleMetrics.gap),
                     // Under the pinned pills nothing slides: the band starts here.
-                    Expanded(child: _band(left: 0)),
+                    Expanded(child: _band(left: 0, items: items)),
                   ],
                 ],
               ),
@@ -187,18 +194,39 @@ class ComposerCapsuleRow extends StatelessWidget {
     );
   }
 
-  Widget _band({required double left}) => LayoutBuilder(
+  /// [input] without repeated ids (first wins), at most
+  /// [NativeLimits.capsulesTotal].
+  static List<CapsuleItem> _dedupe(List<CapsuleItem> input) {
+    final seen = <String>{};
+    final out = <CapsuleItem>[];
+    for (final item in input) {
+      if (out.length >= NativeLimits.capsulesTotal) break;
+      if (!seen.add(item.id)) continue;
+      out.add(item);
+    }
+    return out;
+  }
+
+  Widget _band({required double left, required List<CapsuleItem> items}) => LayoutBuilder(
     builder: (context, constraints) => OverflowBox(
-      alignment: left == bleed ? Alignment.center : Alignment.centerLeft,
+      // The band hangs from the row's top edge: a chrome capsule's shadow only
+      // reaches downward (blur 24, offset (0, 8)), so the [shadowRoom] below is
+      // all it needs. Overscanning upward too — the old `Alignment.center` with
+      // `2 * shadowRoom` — pushed each capsule's soft shadow above the row,
+      // where several side by side smeared into one grey block over the bar
+      // above. Horizontally the band still bleeds both ways when there is no
+      // leading pill (centred) and is pinned left when there is (top-left).
+      alignment: Alignment(left == bleed ? 0.0 : -1.0, -1.0),
       minWidth: constraints.maxWidth + left + bleed,
       maxWidth: constraints.maxWidth + left + bleed,
-      minHeight: CapsuleMetrics.height + 2 * shadowRoom,
-      maxHeight: CapsuleMetrics.height + 2 * shadowRoom,
+      // Downward room for the shadow only; nothing spills above the row.
+      minHeight: CapsuleMetrics.height + shadowRoom,
+      maxHeight: CapsuleMetrics.height + shadowRoom,
       child: BackdropGroup(
         child: HorizontalEdgeFade(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom),
+            padding: EdgeInsets.fromLTRB(left, 0, bleed, shadowRoom),
             child: Row(
               children: [
                 for (final (i, item) in items.indexed) ...[
@@ -225,15 +253,25 @@ List<CapsuleItem> composerCapsules(
   required List<NativeAction> plugins,
 }) {
   final items = <CapsuleItem>[];
+  final ids = <String>{};
+  // A ui.json entry repeated verbatim (same label and action) is one capsule,
+  // not two stacked under the same id.
+  final seenQuick = <UiQuickAction>{};
   for (final (i, q) in quick.indexed) {
     if (q.action is UiCommandAction && sessionId == null) continue;
-    items.add(CapsuleItem(id: 'ui:$i', label: q.label, onTap: () => unawaited(runUiAction(context, ref, q.action))));
+    if (!seenQuick.add(q)) continue;
+    if (items.length >= NativeLimits.capsulesTotal) break;
+    final id = 'ui:$i';
+    if (!ids.add(id)) continue;
+    items.add(CapsuleItem(id: id, label: q.label, onTap: () => unawaited(runUiAction(context, ref, q.action))));
   }
   for (final a in plugins) {
     if (items.length >= NativeLimits.capsulesTotal) break;
+    final id = '${a.package}#${a.id}';
+    if (!ids.add(id)) continue;
     items.add(
       CapsuleItem(
-        id: '${a.package}#${a.id}',
+        id: id,
         label: a.label,
         icon: a.icon,
         source: ref.read(nativePluginTitleProvider(a.package)),
@@ -242,7 +280,7 @@ List<CapsuleItem> composerCapsules(
       ),
     );
   }
-  return items.length > NativeLimits.capsulesTotal ? items.sublist(0, NativeLimits.capsulesTotal) : items;
+  return List.unmodifiable(items);
 }
 
 /// The row on the chat screen. [visible] false (a reply generating, read

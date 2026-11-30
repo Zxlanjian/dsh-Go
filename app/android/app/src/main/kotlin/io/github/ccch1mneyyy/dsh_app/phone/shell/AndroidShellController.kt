@@ -13,12 +13,23 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
     private val guard = Any()
     private var enabled = preferences.getBoolean("enabled", false)
     private var backend = preferences.getString("backend", "shizuku").takeIf { it == "adb" || it == "shizuku" } ?: "shizuku"
+    // How each command is authorized. "ask" keeps per-command confirmation; "turn"/"always"
+    // skip the prompt after the same backend/UID and live-task checks (see PhoneAndroidShell.run).
+    private var approval = preferences.getString("approval", APPROVAL_ASK)
+        ?.takeIf { it in APPROVALS } ?: APPROVAL_ASK
     private var generation = 0L
     private var setupBusy = false
     private var active: Lease? = null
     @Volatile private var readyLink: ShellLink? = null
     private val adb = ShellAdbBackend(this.context, onChanged)
     private val shizuku = ShellShizukuBackend(this.context, onChanged)
+
+    companion object {
+        const val APPROVAL_ASK = "ask"
+        const val APPROVAL_TURN = "turn"
+        const val APPROVAL_ALWAYS = "always"
+        private val APPROVALS = setOf(APPROVAL_ASK, APPROVAL_TURN, APPROVAL_ALWAYS)
+    }
 
     private class Lease(val ownerId: Long, val generation: Long, val backend: String) {
         val id = UUID.randomUUID().toString()
@@ -28,7 +39,7 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
     }
 
     fun status(): Map<String, Any?> {
-        val config = synchronized(guard) { enabled to backend }
+        val config = synchronized(guard) { Triple(enabled, backend, approval) }
         val shizukuStatus = shizuku.status()
         val adbStatus = adb.status()
         val link = readyLink?.takeIf { it.backend == config.second && it.alive() &&
@@ -44,12 +55,27 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
         }
         return mapOf(
             "v" to 1, "enabled" to config.first, "backend" to config.second,
+            "approval" to config.third,
             "ready" to (config.first && link != null), "uid" to link?.uid,
             "reasonCode" to reason, "shizuku" to shizukuStatus, "adb" to adbStatus,
             "limits" to mapOf("defaultTimeoutMs" to ShellProtocol.DEFAULT_TIMEOUT_MS,
                 "maxTimeoutMs" to ShellProtocol.MAX_TIMEOUT_MS, "maxOutputBytes" to ShellProtocol.MAX_OUTPUT_BYTES,
                 "maxCommandBytes" to ShellProtocol.MAX_COMMAND_BYTES),
         )
+    }
+
+    /** Persisted command-authorization mode; read synchronously by every confirmation. */
+    fun approvalMode(): String = synchronized(guard) { approval }
+
+    fun setApproval(mode: String): Map<String, Any?> {
+        if (mode !in APPROVALS) return mapOf("ok" to false, "errorCode" to "invalidArguments")
+        synchronized(guard) {
+            if (approval != mode) {
+                approval = mode
+                preferences.edit().putString("approval", mode).apply()
+            }
+        }
+        return status() + mapOf("ok" to true, "errorCode" to null)
     }
 
     fun configure(enabled: Boolean, backend: String): Map<String, Any?> {

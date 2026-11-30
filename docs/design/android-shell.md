@@ -4,7 +4,7 @@
 
 An independent, default-off Android command capability exposed as the fixed phone MCP tool `android_shell(command, timeout_ms?)`. It uses the selected Shizuku UserService or local wireless ADB backend, never the PRoot shell or the display protocol. The native app owns selection; tools cannot request authorization, pair ADB, select root or change configuration. No fallback/replay after dispatch.
 
-Commands are noninteractive Android sh scripts, with a 2048-byte UTF-8 limit, a default 30-second / maximum 60-second deadline, and a shared 64-KiB text-output budget. Concurrently drain both streams after truncation. Per-command approval shows the entire command and actual backend/UID; screen/task waivers are never accepted. The MCP call holds the main/unknown-app lease without requesting a screen observation or accessibility driver. Arbitrary effects invalidate UI-route verification.
+Commands are noninteractive Android sh scripts, with a 2048-byte UTF-8 limit, a default 30-second / maximum 60-second deadline, and a shared 64-KiB text-output budget. Concurrently drain both streams after truncation. Per-command approval is the default and shows the entire command and actual backend/UID; screen/task waivers are never accepted. A separate, persisted setting (`每条命令确认` / `ask`, `本轮自动允许` / `turn`, `始终信任` / `always`) lets `turn`/`always` skip the per-command prompt, but only after the same live-task, backend and actual-UID checks; `ask` keeps today's prompt unchanged. The MCP call holds the main/unknown-app lease without requesting a screen observation or accessibility driver. Arbitrary effects invalidate UI-route verification.
 
 ## Lifecycle
 

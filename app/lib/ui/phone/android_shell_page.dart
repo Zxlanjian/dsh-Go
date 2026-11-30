@@ -42,6 +42,18 @@ String androidShellErrorText(L10n l10n, String code) => switch (code) {
   _ => l10n.androidShellErrorUnknown,
 };
 
+String androidShellApprovalLabel(L10n l10n, AndroidShellApproval mode) => switch (mode) {
+  AndroidShellApproval.ask => l10n.androidShellApprovalAsk,
+  AndroidShellApproval.turn => l10n.androidShellApprovalTurn,
+  AndroidShellApproval.always => l10n.androidShellApprovalAlways,
+};
+
+String androidShellApprovalHint(L10n l10n, AndroidShellApproval mode) => switch (mode) {
+  AndroidShellApproval.ask => l10n.androidShellApprovalAskHint,
+  AndroidShellApproval.turn => l10n.androidShellApprovalTurnHint,
+  AndroidShellApproval.always => l10n.androidShellApprovalAlwaysHint,
+};
+
 /// Setup is separate from screen control; only its master switch gates enabling.
 class AndroidShellPage extends ConsumerStatefulWidget {
   const AndroidShellPage({super.key});
@@ -303,6 +315,28 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
             PhoneNote(text: l10n.androidShellSubtitle),
             PhoneNote(text: l10n.androidShellEnableHint),
             PhoneNote(text: shizuku ? l10n.androidShellShizukuHint : l10n.androidShellAdbHint),
+            ListPageCard(
+              margin: _margin,
+              title: l10n.androidShellApprovalMode,
+              children: [
+                for (final mode in AndroidShellApproval.values)
+                  Semantics(
+                    selected: _status.approval == mode,
+                    inMutuallyExclusiveGroup: true,
+                    child: ListPageRow(
+                      key: ValueKey('android-shell-approval-${mode.name}'),
+                      leading: Icon(_status.approval == mode ? AppIcons.radioOn : AppIcons.radioOff),
+                      title: androidShellApprovalLabel(l10n, mode),
+                      titleMaxLines: 2,
+                      subtitle: androidShellApprovalHint(l10n, mode),
+                      subtitleMaxLines: 3,
+                      onTap: !canSetup || _status.approval == mode
+                          ? null
+                          : () => unawaited(_run(() => _channel.setApproval(mode))),
+                    ),
+                  ),
+              ],
+            ),
             ListPageCard(
               margin: _margin,
               children: [

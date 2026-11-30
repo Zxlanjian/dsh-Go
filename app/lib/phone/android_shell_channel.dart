@@ -18,6 +18,20 @@ enum AndroidShellBackend {
   };
 }
 
+/// How each shell command is authorized. [ask] keeps per-command confirmation;
+/// [turn] and [always] skip the prompt after the native backend/UID and live checks.
+enum AndroidShellApproval {
+  ask,
+  turn,
+  always;
+
+  static AndroidShellApproval parse(Object? value) => switch (value) {
+    'turn' => turn,
+    'always' => always,
+    _ => ask,
+  };
+}
+
 class AndroidShellShizukuStatus {
   const AndroidShellShizukuStatus({this.installed = false, this.running = false, this.granted = false});
 
@@ -48,6 +62,7 @@ class AndroidShellStatus {
     this.supported = false,
     this.enabled = false,
     this.backend = AndroidShellBackend.shizuku,
+    this.approval = AndroidShellApproval.ask,
     this.ready = false,
     this.uid,
     this.reasonCode,
@@ -71,6 +86,7 @@ class AndroidShellStatus {
       supported: true,
       enabled: value['enabled'] == true,
       backend: backend,
+      approval: AndroidShellApproval.parse(value['approval']),
       ready: value['ready'] == true,
       uid: _nonNegativeInt(value['uid']),
       reasonCode: _code(value['reasonCode']),
@@ -86,6 +102,7 @@ class AndroidShellStatus {
   final bool supported;
   final bool enabled;
   final AndroidShellBackend backend;
+  final AndroidShellApproval approval;
   final bool ready;
   final int? uid;
   final String? reasonCode;
@@ -128,6 +145,9 @@ class AndroidShellChannel {
 
   Future<AndroidShellResult> configure({required bool enabled, required AndroidShellBackend backend}) =>
       _result('configureAndroidShell', {'enabled': enabled, 'backend': backend.name});
+
+  Future<AndroidShellResult> setApproval(AndroidShellApproval approval) =>
+      _result('setAndroidShellApproval', {'approval': approval.name});
 
   Future<bool> requestPermission() => _bool('androidShellRequestPermission');
 

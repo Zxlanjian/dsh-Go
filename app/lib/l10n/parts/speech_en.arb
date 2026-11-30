@@ -51,6 +51,8 @@
   "speechCallCutEarly": "(I cut you off before you said anything; I didn't hear that answer.)",
   "speechCallCue": "Thinking sound",
   "speechCallCueHint": "A soft chime when an answer is slow to start",
+  "speechCallShowHeaderButton": "Show call button",
+  "speechCallShowHeaderButtonHint": "Turn off to hide the voice call button in the chat header",
   "speechLiveSection": "Live captions",
   "speechLiveName": "Streaming recognizer",
   "speechLiveSystemName": "System recognizer (Mandarin)",

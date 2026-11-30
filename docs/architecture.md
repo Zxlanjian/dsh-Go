@@ -44,7 +44,7 @@ Flutter Dart ── MethodChannel ──> Swift（DshPlugin / EngineChannel）
 | UI | Flutter 3.47（Dart 3.13）+ Riverpod 3 | 玻璃质感用 `BackdropFilter`；手写 Notifier，无 codegen |
 | 原生层 | Android Kotlin（`app/android/`）；iOS Swift（`app/ios/Runner/`） | 各自管理运行时、系统接口和手机操控；Dart 通道需逐平台实现 |
 | DSH 客户端 | 纯 Dart `packages/dsh_client` | 无 Flutter 依赖，可单测；本机与远程共用 |
-| 本地运行时 | Android：Ubuntu 24.04 + Node，经 PRoot；iOS：NodeMobile + iOS 专用运行时包，可选 iSH Linux guest | 两端共用上游 DSH/桥协议，但不能把 iOS just-bash 当成 Linux |
+| 本地运行时 | Android：Ubuntu 24.04 + Node，默认经 tawcroot（chroot 语义容器，seccomp 路径翻译），不支持时回退 PRoot；iOS：NodeMobile + iOS 专用运行时包，可选 iSH Linux guest | 两端共用上游 DSH/桥协议，但不能把 iOS just-bash 当成 Linux |
 
 五条贯穿主线：
 
@@ -200,7 +200,7 @@ Android/iOS 后台执行的机制、系统回收恢复和三方方案取舍见 [
 | `RuntimePlugin.kt` | `dsh/runtime` + `dsh/runtime/events`：install/start/stop/reset/safe/LKG |
 | `RuntimeController.kt` | 引擎生命周期单例：Phase 状态机、`runGen/stopGen` 运行代、健康/重启决策 |
 | `RuntimeInstaller.kt` | rootfs 安装/升级/reset/保留：`filesDir/runtime/{rootfs,rootfs.version,staging}`；`filesDir/runtime.reset` 与 `filesDir/runtime-keep` 在同级 |
-| `DshProcess.kt` | PRoot/direct/tawc 启动、日志泵与 token 识别、`/proc` 归属清理 |
+| `DshProcess.kt` | tawcroot（chroot 语义）/direct/PRoot 启动选择（默认 tawcroot，不可用或失败时回退 PRoot）、日志泵与 token 识别、`/proc` 归属清理 |
 | `DshService.kt` | 前台服务：安装/运行/停止、通知、网络回调 |
 | `SafeMode.kt` | 救援 profile 与失败决策（崩溃后自动重启的策略） |
 | `EngineUpgrade.kt` / `RuntimeUpgradeCompatibility.kt` | 分层升级事务（prepare/pending/version/done）与兼容拒绝 |

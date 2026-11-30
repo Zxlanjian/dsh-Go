@@ -40,6 +40,14 @@ object DirectLaunch {
         val enabled: Boolean get() = requested && !failed
     }
 
+    /**
+     * Whether tawcroot — the chroot-semantics launch — is the default. It is on wherever this
+     * build ships it ([available]) and the user has not chosen Direct: the first start, and every
+     * start after, runs tawcroot by default. PRoot stays the failure fallback ([DshProcess]), never
+     * the default. A build without tawcroot, or an explicit Direct choice, keeps PRoot/Direct.
+     */
+    fun tawcDefaultSaved(available: Boolean, directSaved: Boolean): Boolean = available && !directSaved
+
     /** Only mounts in the final launch authorize a host path (not a fixed /sdcard allowlist). */
     fun mounts(argv: List<String>, root: String): List<Mount> {
         val found = linkedMapOf<String, Mount>()

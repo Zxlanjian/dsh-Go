@@ -51,6 +51,8 @@
   "speechCallCutEarly": "（你刚开口我就打断了你，这条回答我没听到。）",
   "speechCallCue": "思考提示音",
   "speechCallCueHint": "回答一时没出声时，轻响一声表示还在想",
+  "speechCallShowHeaderButton": "显示通话按钮",
+  "speechCallShowHeaderButtonHint": "关闭后，聊天页右上角不再显示语音通话按钮",
   "speechLiveSection": "实时字幕",
   "speechLiveName": "流式识别模型",
   "speechLiveSystemName": "系统识别（普通话）",

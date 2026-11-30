@@ -474,4 +474,54 @@ void main() {
     await pumpFrames(tester);
     expect(capsuleLabels(tester), ['总结', '压缩']);
   });
+
+  testWidgets('a ui.json entry repeated verbatim is one capsule, not two stacked', (tester) async {
+    usePhoneView(tester);
+    final dup = [
+      UiQuickAction(label: '总结', action: UiSendAction('总结上面的对话')),
+      UiQuickAction(label: '总结', action: UiSendAction('总结上面的对话')),
+      UiQuickAction(label: '压缩', action: UiCommandAction('compact')),
+    ];
+    await tester.pumpWidget(bar(FakeBridge(), quick: dup));
+    await pumpFrames(tester);
+    expect(capsuleLabels(tester), ['总结', '压缩'], reason: 'the repeated entry collapses to one');
+    final rects = [for (var i = 0; i < 2; i++) tester.getRect(find.byType(ComposerCapsule).at(i))];
+    expect(rects[1].left - rects[0].right, CapsuleMetrics.gap);
+    expect(rects[0].overlaps(rects[1]), isFalse, reason: 'the two capsules sit apart, never stacked');
+  });
+
+  testWidgets('many capsules lay out side by side: equal gaps, no overlap, on the row\'s top edge', (tester) async {
+    usePhoneView(tester);
+    final bridge = FakeBridge(contributions([quickPlugin()]));
+    final many = [for (var i = 0; i < 4; i++) UiQuickAction(label: '模板$i', action: UiSendAction('t$i'))];
+    await tester.pumpWidget(bar(bridge, quick: many));
+    await pumpFrames(tester);
+    final capsules = find.byType(ComposerCapsule);
+    // 4 ui.json + 2 from the quick plugin, all in the one scrolling row.
+    expect(capsules, findsNWidgets(6));
+    final rects = [for (var i = 0; i < 6; i++) tester.getRect(capsules.at(i))];
+    for (var i = 0; i < rects.length; i++) {
+      expect(rects[i].top, rects.first.top, reason: 'capsule $i sits on the row\'s top edge');
+      expect(rects[i].height, CapsuleMetrics.height, reason: 'capsule $i keeps the row height');
+      if (i > 0) {
+        expect(rects[i].left - rects[i - 1].right, CapsuleMetrics.gap, reason: 'gap before capsule $i');
+        expect(rects[i].overlaps(rects[i - 1]), isFalse, reason: 'capsules ${i - 1}/$i never overlap');
+      }
+    }
+  });
+
+  testWidgets('the capsule band leaves shadow room below only, never above the row', (tester) async {
+    usePhoneView(tester);
+    await tester.pumpWidget(bar(FakeBridge(), quick: _quick));
+    await pumpFrames(tester);
+    final band = find.descendant(of: find.byType(ComposerCapsuleRow), matching: find.byType(OverflowBox));
+    expect(band, findsOneWidget);
+    final box = tester.widget<OverflowBox>(band);
+    expect(
+      box.maxHeight,
+      CapsuleMetrics.height + ComposerCapsuleRow.shadowRoom,
+      reason: 'the band is the row plus the shadow below it, never overscanning above',
+    );
+    expect(box.alignment, const Alignment(0.0, -1.0), reason: 'hung from the row top, not centred');
+  });
 }

@@ -1,0 +1,96 @@
+# Build an installable debug APK on GitHub's runners (this repo's own toolchain),
+# then attach it to a GitHub Release so it can be downloaded from the phone.
+# Mirrors runtime.yml (arm64 runtime bundle) + tawcroot-compat.yml (launcher)
+# + the Flutter/Java setup from ci.yml's android job.
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'build/**'
+      - 'feat/**'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      FLUTTER_VERSION: 3.47.7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # Downloads are hash-verified on every run, so a stale cache is harmless.
+      - name: Restore the runtime download cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime/.cache
+          key: build-apk-runtime-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
+          restore-keys: build-apk-runtime-
+
+      - name: Build the arm64 runtime
+        run: runtime/build-runtime.sh arm64-v8a
+
+      - name: Build the tawcroot launcher (chroot)
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("runtime/tawcroot/source.json"))["ndkVersion"])')
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --install "ndk;$version" >/dev/null 2>&1 || "$sdkmanager" --install "ndk;$version"
+          python3 -I runtime/tawcroot/build.py --ndk "$ANDROID_HOME/ndk/$version"
+
+      - name: Accept Android licenses
+        run: yes | flutter doctor --android-licenses >/dev/null 2>&1 || true
+
+      - name: Flutter deps and local.properties
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          python3 tool/l10n_merge.py
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
+
+      - name: Build debug APK (arm64)
+        working-directory: app
+        run: flutter build apk --debug --flavor arm64
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dsh-go-debug-arm64
+          path: app/build/app/outputs/flutter-apk/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish APK to a GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="debug-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" app/build/app/outputs/flutter-apk/*.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "DSH Go debug build #${GITHUB_RUN_NUMBER}" \
+            --notes "Automatic debug APK for ${GITHUB_SHA}" \
+            --prerelease || \
+          gh release upload "$tag" app/build/app/outputs/flutter-apk/*.apk --clobber --repo "$GITHUB_REPOSITORY"

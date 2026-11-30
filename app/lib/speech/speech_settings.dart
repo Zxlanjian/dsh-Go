@@ -143,6 +143,7 @@ class CallSettings {
     this.cue = true,
     this.visual = CallVisual.glass,
     this.pause = CallPause.normal,
+    this.showHeaderButton = true,
   });
 
   /// Speaking over her stops her (else what is said while she talks is ignored).
@@ -167,6 +168,10 @@ class CallSettings {
   /// How long a pause ends what the person says.
   final CallPause pause;
 
+  /// Whether a chat's header shows its 语音通话 key (the button stays hidden
+  /// when off; calling is still reachable from elsewhere).
+  final bool showHeaderButton;
+
   CallSettings copyWith({
     bool? bargeIn,
     bool? spoken,
@@ -176,6 +181,7 @@ class CallSettings {
     bool? cue,
     CallVisual? visual,
     CallPause? pause,
+    bool? showHeaderButton,
   }) => CallSettings(
     bargeIn: bargeIn ?? this.bargeIn,
     spoken: spoken ?? this.spoken,
@@ -185,6 +191,7 @@ class CallSettings {
     cue: cue ?? this.cue,
     visual: visual ?? this.visual,
     pause: pause ?? this.pause,
+    showHeaderButton: showHeaderButton ?? this.showHeaderButton,
   );
 }
 
@@ -213,6 +220,7 @@ class CallSettingsController extends Notifier<CallSettings> {
         cue: json['cue'] != false,
         visual: CallVisual.values.asNameMap()[json['visual']] ?? CallVisual.glass,
         pause: CallPause.values.asNameMap()[json['pause']] ?? CallPause.normal,
+        showHeaderButton: json['showHeaderButton'] != false,
       );
     } on Object {
       // Defaults for this run.
@@ -253,6 +261,7 @@ class CallSettingsController extends Notifier<CallSettings> {
         'cue': next.cue,
         'visual': next.visual.name,
         'pause': next.pause.name,
+        'showHeaderButton': next.showHeaderButton,
       }),
     );
   }
