@@ -28,6 +28,7 @@ import '../providers/provider_form_page.dart';
 import '../providers/providers_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'model_icons.dart';
 
 /// 模型名的短写:去掉 "DeepSeek-" 前缀,连字符换空格,首字母大写。
 /// `DeepSeek-V4-Pro` → `V4 Pro`。
@@ -828,14 +829,18 @@ class _ModelGrid extends StatelessWidget {
 
   /// Every name in two lines on a card [cardWidth] wide.
   bool _namesFit(BuildContext context, double cardWidth) {
-    final room = cardWidth - 2 * (_ModelCard.padding + _ModelCard.border) - 8 - _CheckMark.size;
-    final painter = TextPainter(
-      maxLines: 2,
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    );
+    final theme = Theme.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final room =
+        cardWidth -
+        2 * (_ModelCard.padding + _ModelCard.border) -
+        _ModelCard.iconSize(theme, textScaler) -
+        _ModelCard.iconGap -
+        8 -
+        _CheckMark.size;
+    final painter = TextPainter(maxLines: 2, textDirection: Directionality.of(context), textScaler: textScaler);
     try {
-      var style = _ModelCard.nameStyle(Theme.of(context));
+      var style = _ModelCard.nameStyle(theme);
       // As [Text] draws it under the system's bold text.
       if (MediaQuery.boldTextOf(context)) style = style?.merge(const TextStyle(fontWeight: FontWeight.bold));
       for (final model in models) {
@@ -888,11 +893,20 @@ class _ModelCard extends StatelessWidget {
   static const padding = 16.0;
   static const border = 1.5;
 
-  static TextStyle? nameStyle(ThemeData theme) => theme.textTheme.titleSmall?.copyWith(height: 1.35);
+  static const nameHeight = 1.35;
+  static const iconGap = 4.0;
+
+  static TextStyle? nameStyle(ThemeData theme) => theme.textTheme.titleSmall?.copyWith(height: nameHeight);
+
+  /// The vendor mark before the name: as tall as the name's letters, growing with the text.
+  static double iconSize(ThemeData theme, TextScaler scaler) => scaler.scale(_nameFontSize(theme));
+
+  static double _nameFontSize(ThemeData theme) => theme.textTheme.titleSmall?.fontSize ?? 14;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
     final dark = theme.brightness == Brightness.dark;
@@ -940,7 +954,26 @@ class _ModelCard extends StatelessWidget {
                     // 390 dp phone, so "GPT 5.6 Terra" at titleMedium's 16 was
                     // cut after the first words.
                     Expanded(
-                      child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: nameStyle(theme)),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Centred on the name's first line, in the name's ink.
+                          SizedBox(
+                            height: textScaler.scale(_nameFontSize(theme)) * nameHeight,
+                            child: Center(
+                              child: ModelBrandIcon(
+                                brand: modelBrandOf(model.id, model.provider),
+                                size: iconSize(theme, textScaler),
+                                color: colors.onSurface,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: iconGap),
+                          Expanded(
+                            child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: nameStyle(theme)),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 8),
                     _CheckMark(selected: selected),

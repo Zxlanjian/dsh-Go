@@ -96,6 +96,7 @@ const _inTheHap = <LicenseEntry>[
 /// Icons and data.
 const _iconsAndData = <LicenseEntry>[
   LicenseEntryWithLineBreaks(<String>['Phosphor Icons'], _phosphorMit),
+  LicenseEntryWithLineBreaks(<String>['lobe-icons'], _lobeIconsMit),
   LicenseEntryWithLineBreaks(<String>['Material Icons'], _materialIconsNotice + _apache2),
   LicenseEntryWithLineBreaks(<String>['discourse-emojis'], _discourseEmojisMit),
 ];
@@ -367,6 +368,15 @@ const _phosphorMit = '''
 MIT License
 
 Copyright (c) 2023 Phosphor Icons
+
+$_mitTerms''';
+
+/// lobe-icons: the vendor marks in the model sheet (`lib/ui/chat/model_icons.g.dart`, generated
+/// by `tool/make_model_icons.py` from `assets/model_icons/`).
+const _lobeIconsMit = '''
+MIT License
+
+Copyright (c) 2023 LobeHub
 
 $_mitTerms''';
 

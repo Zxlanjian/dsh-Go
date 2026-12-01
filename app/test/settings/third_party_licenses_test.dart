@@ -37,6 +37,7 @@ const _expected = <String, String>{
   'WebRTC': 'Copyright (c) 2011, The WebRTC project authors',
   'AudioSwitch': 'Copyright 2020 Twilio, inc.',
   'Phosphor Icons': 'Copyright (c) 2023 Phosphor Icons',
+  'lobe-icons': 'Copyright (c) 2023 LobeHub',
   'Material Icons': 'Google',
   'discourse-emojis': 'Joffrey Jaffeux',
   'JetBrains Mono': 'Copyright 2020 The JetBrains Mono Project Authors',
@@ -176,6 +177,7 @@ void main() {
       'DSHA',
       'Shizuku-API',
       'Phosphor Icons',
+      'lobe-icons',
       'discourse-emojis',
     ]) {
       expect(textOf(package), contains(_mit), reason: package);

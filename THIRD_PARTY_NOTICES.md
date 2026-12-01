@@ -317,6 +317,20 @@ Libraries.dev metal-fx, translated to Flutter GLSL.
 | 用途 | 代码字体，随 App 分发，也注入网页版 |
 | 文件 | `app/assets/fonts/JetBrainsMono-*.ttf` |
 
+### lobe-icons（MIT）
+
+| 项 | 内容 |
+|---|---|
+| 项目 | lobe-icons，https://github.com/lobehub/lobe-icons （npm 包 `@lobehub/icons-static-svg@1.107.0`） |
+| 版权人 | Copyright (c) 2023 LobeHub |
+| 许可 | MIT（仓库根 `LICENSE` 原文；npm 包 `package.json` 声明 MIT） |
+| 用途 | 模型选择里各厂商的单色标识：DeepSeek、OpenAI、Claude、Gemini、通义 Qwen、智谱、Kimi、豆包、MiniMax、Grok、Meta、Mistral |
+
+- `app/assets/model_icons/*.svg`：包内 `icons/` 下 12 个单色 SVG 原样；`app/assets/model_icons/LICENSE`：上游仓库 `LICENSE` 原样。SVG 只是生成源，不打进 APK
+- `app/lib/ui/chat/model_icons.g.dart`：由 `app/tool/make_model_icons.py` 从上面的 SVG 转成 Flutter `Path`，按主题文字色绘制
+- 来源：registry.npmmirror.com 的 `lobehub-icons-static-svg-1.107.0.tgz`，与 npm 公布的 integrity `sha512-eCcev8PGmtOMm67S/bzLHM/XH9XOMbdv5PW8h2gfpT7O81DbD+dz+91+I5P9YPS1HdLXViXFsHZH/jUBBvJNcA==` 一致（2026-12-01 核对）
+- 这些标识是各厂商的商标，归各自所有者；这里只用来标明模型出自哪家，不表示厂商认可或合作
+
 ## 三、随 App 分发的原生库
 
 以下库作为 Gradle 依赖打包进 APK，未复制进源码。
