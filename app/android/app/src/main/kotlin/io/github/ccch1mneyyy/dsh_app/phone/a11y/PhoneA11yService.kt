@@ -180,7 +180,7 @@ class PhoneA11yService : AccessibilityService() {
         if (destroyed || eventsWide == wide) return
         val info = serviceInfo ?: return
         info.eventTypes = if (wide) FULL_EVENT_TYPES else IDLE_EVENT_TYPES
-        info.notificationTimeout = if (wide) 0 else IDLE_NOTIFICATION_TIMEOUT_MS
+        info.notificationTimeout = if (wide) 0L else IDLE_NOTIFICATION_TIMEOUT_MS
         try {
             setServiceInfo(info)
         } catch (e: Exception) {
@@ -270,7 +270,7 @@ class PhoneA11yService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOWS_CHANGED
 
         /** Idle events of one type are coalesced; 0 is only for the wide set, whose text may live in events. */
-        private const val IDLE_NOTIFICATION_TIMEOUT_MS = 200
+        private const val IDLE_NOTIFICATION_TIMEOUT_MS = 200L
 
         internal fun invalidatesVisual(eventType: Int, ownOverlay: () -> Boolean): Boolean =
             (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
