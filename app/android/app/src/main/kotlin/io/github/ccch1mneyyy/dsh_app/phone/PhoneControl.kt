@@ -329,6 +329,9 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     @Volatile private var logger: (String) -> Unit = {}
     @Volatile private var rootfs: File? = null
     @Volatile private var lastStatus: Map<String, Any?>? = null
+    // Installer and restricted-settings facts change on an install or a grant in App info, not per tick.
+    // An explicit status read (the app asking) drops it again; see status().
+    @Volatile private var cachedDeviceInfo: Map<String, Any?>? = null
     // Only the process-lifetime ticker capture lane reads or increments this value.
     private var statusRevision = 0L
     @Volatile private var keptTask = 0L
@@ -919,6 +922,8 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
 
     /** Capture on the same lane as events; never occupy the plugin control queue while waiting. */
     fun status(done: (Result<Map<String, Any?>>) -> Unit) {
+        // The app asked on purpose (a page opening, returning from App info): its facts are re-read.
+        cachedDeviceInfo = null
         ticker.execute {
             val value = try { Result.success(captureStatus()) }
                 catch (failure: Throwable) { Result.failure(failure) }
@@ -944,12 +949,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
             "tasks" to sessions.snapshot(),
             "selectedTaskId" to (displaySelection.ticket()?.owner?.taskId ?: 0L),
             "parallelLimit" to 1,
-            "device" to linkedMapOf(
-                "manufacturer" to Build.MANUFACTURER,
-                "sdkInt" to Build.VERSION.SDK_INT,
-                "sideloaded" to sideloaded(),
-                "restricted" to RestrictedSettings.read(app),
-            ),
+            "device" to deviceInfo(),
         )
         value["statusRevision"] = ++statusRevision
         return value
@@ -1012,6 +1012,10 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         runCatching { A11yKeeper.check(app) }
     }
 
+    /** 自动恢复无障碍 has something to repair: the switch is on, the grant is held, the service is not bound. */
+    private fun keeperNeeded(): Boolean =
+        isEnabled() && !PhoneA11yService.isConnected() && A11yKeeper.granted(app)
+
     /** Installed from a browser or file manager rather than a store (Android 13+ restricted settings apply). */
     private fun sideloaded(): Boolean? = try {
         val installer = if (Build.VERSION.SDK_INT >= 30) {
@@ -1023,6 +1027,15 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     } catch (_: Exception) {
         null
     }
+
+    /** The `device` block: two PackageManager/AppOps reads that a 2 s tick must not repeat. */
+    private fun deviceInfo(): Map<String, Any?> =
+        cachedDeviceInfo ?: linkedMapOf<String, Any?>(
+            "manufacturer" to Build.MANUFACTURER,
+            "sdkInt" to Build.VERSION.SDK_INT,
+            "sideloaded" to sideloaded(),
+            "restricted" to RestrictedSettings.read(app),
+        ).also { cachedDeviceInfo = it }
 
     fun addSink(sink: (Map<String, Any?>) -> Unit) {
         sinks += sink
@@ -1058,10 +1071,15 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         }
     }
 
-    /** Every 2 s: end idle tasks; 自动恢复无障碍; push status changes we can't observe (accessibility connecting). */
+    /** Every 2 s: end idle tasks; 自动恢复无障碍; push status changes we can't observe (accessibility connecting).
+     * Away, with no session and the keeper at rest, none of that has anything to report: skip the
+     * capture (about ten binder calls) instead of running it around the clock.
+     */
     private fun tick() {
         try {
-            sessions.all().forEach { it.tasks.expireIdle() }
+            val live = sessions.all()
+            if (live.isEmpty() && !AppVisibility.visible && !keeperNeeded()) return
+            live.forEach { it.tasks.expireIdle() }
             A11yKeeper.check(app)
             pushIfChanged(force = false)
         } catch (_: Exception) {

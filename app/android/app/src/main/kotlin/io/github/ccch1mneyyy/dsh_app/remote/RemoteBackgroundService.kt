@@ -99,13 +99,15 @@ internal class RemoteBackgroundService : Service() {
     }
 
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
         try {
-            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:remote-background").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
+            val lock = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:remote-background")
+                .apply { setReferenceCounted(false) }
+                .also { wakeLock = it }
+            // A bounded hold, renewed by the events that show the link is alive again: a reconnect
+            // loop that never comes back must not keep the whole phone awake indefinitely.
+            if (lock.isHeld) lock.release()
+            lock.acquire(WAKE_TIMEOUT_MS)
         } catch (e: SecurityException) {
             Log.w(TAG, "Could not acquire remote wake lock", e)
             stop()
@@ -160,6 +162,9 @@ internal class RemoteBackgroundService : Service() {
         private const val CHANNEL_ID = "dsh-remote-background"
         private const val NOTIFICATION_ID = 3092
 
+        /** How long one background stint may keep the CPU awake without a fresh sign of life. */
+        private const val WAKE_TIMEOUT_MS = 30 * 60_000L
+
         // Activity, MethodChannel and Service callbacks all run on the main thread.
         private var remoteActive = false
         private var audioEnabled = false
@@ -171,7 +176,11 @@ internal class RemoteBackgroundService : Service() {
         fun setRemoteActive(context: Context, active: Boolean) {
             if (remoteActive == active) return
             remoteActive = active
-            if (active) startIfVisible(context) else running?.stop()
+            if (active) {
+                startIfVisible(context)
+                // Re-armed while away (a reconnect that came back): give the bounded hold a new window.
+                running?.let { if (it.backgroundActive) it.acquireWakeLock() }
+            } else running?.stop()
         }
 
         fun setRemoteAudio(enabled: Boolean) {

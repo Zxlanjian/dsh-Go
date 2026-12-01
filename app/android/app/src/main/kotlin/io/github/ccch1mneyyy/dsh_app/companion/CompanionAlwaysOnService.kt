@@ -38,15 +38,10 @@ class CompanionAlwaysOnService : Service() {
         }
         try {
             running = true
-            if (wakeLock == null) {
-                wakeLock = getSystemService(PowerManager::class.java)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:companion").also {
-                        it.setReferenceCounted(false)
-                        it.acquire()
-                    }
-            }
-            // A real RemoteInput is never reconstructed from notification text.
+            // A real RemoteInput is never reconstructed from notification text. A reply is the one
+            // event that starts a turn, so it is the one thing that holds the CPU (see holdForTurn).
             if (intent?.action == ACTION_REPLY) {
+                holdForTurn()
                 val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(INPUT)?.toString()
                 if (!reply.isNullOrBlank()) {
                     CompanionAlwaysOnPlugin.acceptReply(this, UUID.randomUUID().toString(), reply)
@@ -61,6 +56,19 @@ class CompanionAlwaysOnService : Service() {
         }
         // No input Intent is redelivered. A killed/unknown turn is never auto-submitted again.
         return if (running) START_STICKY else START_NOT_STICKY
+    }
+
+    /** The foreground service, not a wake lock, is what keeps this process alive. A reply may start a
+     * turn: hold the CPU for that, bounded and renewed by each reply instead of around the clock.
+     */
+    private fun holdForTurn() {
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:companion").also {
+                it.setReferenceCounted(false)
+                wakeLock = it
+            }
+        if (lock.isHeld) lock.release()
+        lock.acquire(REPLY_WAKE_MS)
     }
 
     /** The conversation notification, or a plain one when it can't be built. */
@@ -108,6 +116,10 @@ class CompanionAlwaysOnService : Service() {
     companion object {
         const val ACTION_REPLY = "io.github.ccch1mneyyy.dsh_app.COMPANION_REPLY"
         const val INPUT = "companion_reply"
+
+        /** A reply's turn may stream for a while; after this the CPU sleeps and traffic wakes it. */
+        private const val REPLY_WAKE_MS = 10 * 60_000L
+
         @Volatile var running = false
             private set
 

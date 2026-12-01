@@ -266,6 +266,10 @@ class NotificationGate(
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        // Present already: the usual path, one look per status tick instead of recreating it
+        // every two seconds. Missing (the person deleted it in Settings) is put back here, so
+        // confirmation comes back on the next tick instead of at the next launch.
+        if (nm.getNotificationChannel(CHANNEL_CONFIRM) != null) return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_CONFIRM, AppStrings.get(app, R.string.overlay_channel), NotificationManager.IMPORTANCE_HIGH).apply {
                 description = AppStrings.get(app, R.string.overlay_channel_description)
