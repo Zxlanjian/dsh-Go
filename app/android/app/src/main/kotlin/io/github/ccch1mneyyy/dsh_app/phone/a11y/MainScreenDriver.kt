@@ -1409,6 +1409,8 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
     } == true
 
     private fun capture(timeoutMs: Long = CAPTURE_MS, typed: Boolean = false): Capture {
+        // A task is reading the screen: from here on its text/selection events must not be dropped.
+        service.keepFullEvents()
         val transitions = if (typed) visual.transitions() else null
         val events = if (typed) clock.count else null
         // Cache invalidation is a qualification input, not an assertion of an atomic WMS snapshot.

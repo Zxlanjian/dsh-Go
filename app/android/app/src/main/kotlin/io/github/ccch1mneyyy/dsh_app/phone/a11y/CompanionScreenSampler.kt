@@ -37,6 +37,9 @@ internal class CompanionScreenSampler(private val service: PhoneA11yService, ove
             val formatted = ScreenFormat.format(ScreenInput(id, null, pkg, cap.screen.width,
                 cap.screen.height, cap.keyboardShown, cap.windows))
             val textChanged = previousPackage != pkg || previousText != formatted.text
+            // Nothing new in the tree and no periodic look due: the 64×36 grid could only repeat the
+            // last answer, so skip the screenshot (a whole-screen ARGB copy is ~18 MB here) entirely.
+            if (!changes.due(SystemClock.uptimeMillis(), textChanged)) return skipped("unchanged")
             var due = false
             val epoch = ocr.enabledEpoch()
             // Keep the original phone OCR qualifications. A change grid alone

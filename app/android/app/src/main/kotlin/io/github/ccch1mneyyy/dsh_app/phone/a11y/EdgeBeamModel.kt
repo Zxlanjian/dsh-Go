@@ -83,8 +83,11 @@ internal object EdgeBeamSpec {
     /** Corner radius when the display does not report one (before Android 12). */
     const val CORNER_FALLBACK_DP = 28f
 
-    /** One frame at most every this many ms: 60 fps, so the beams glide rather than step. */
-    const val FRAME_MS = 16L
+    /**
+     * One frame at most every this many ms: 30 fps. The beams travel a long way round the edge and
+     * still glide rather than step, at half the full-screen layer's composition cost.
+     */
+    const val FRAME_MS = 33L
 
     /**
      * How far in anything is drawn, as a share of [WIDTH_DP]: past it the thickest lump (×[EdgeRim.MAX_THICKNESS])

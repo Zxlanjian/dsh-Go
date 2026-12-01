@@ -7,7 +7,10 @@
      accessibilityDataSensitive views stay hidden from us, which is the safe side.
      Selection events and no notificationTimeout: some apps send a view's text only in events
      (vivo's calculator display), and a timeout delivers only the last event of each type, so the
-     display's text would be lost to the result line's (EventTexts). -->
+     display's text would be lost to the result line's (EventTexts).
+     This is the WIDE set: PhoneA11yService narrows eventTypes and sets a timeout while no phone
+     task drives the screen and 看屏 is off, then restores exactly this set on the first tree read
+     or screen sample (PhoneA11yService.refreshEventMode / keepFullEvents). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged|typeViewTextChanged|typeViewTextSelectionChanged|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"

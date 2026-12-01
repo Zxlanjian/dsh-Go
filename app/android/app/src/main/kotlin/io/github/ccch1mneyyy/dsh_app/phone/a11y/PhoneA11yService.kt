@@ -16,11 +16,14 @@ import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import io.github.ccch1mneyyy.dsh_app.phone.CompanionScreenBridge
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneRegistry
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneTasks
 
@@ -56,9 +59,17 @@ class PhoneA11yService : AccessibilityService() {
     @Volatile internal var companionActivityAt = Long.MIN_VALUE
         private set
 
+    private val main = Handler(Looper.getMainLooper())
+
+    /** True while the full event set from the service XML is subscribed; see [refreshEventMode]. */
+    @Volatile private var eventsWide = true
+
     internal fun companionScreenSample(control: io.github.ccch1mneyyy.dsh_app.phone.PhoneControl,
-        excluded: Set<String>, current: () -> Boolean, image: Boolean = false): Map<String, Any?> =
-        companionScreens?.sample(control, excluded, current, image) ?: mapOf("status" to "disconnected")
+        excluded: Set<String>, current: () -> Boolean, image: Boolean = false): Map<String, Any?> {
+        // The sample reads text and pixels: make sure its events are not the narrowed set.
+        keepFullEvents()
+        return companionScreens?.sample(control, excluded, current, image) ?: mapOf("status" to "disconnected")
+    }
 
     internal fun companionScreenCurrent(control: io.github.ccch1mneyyy.dsh_app.phone.PhoneControl,
         excluded: Set<String>, packageName: String, requireIdle: Boolean): Boolean =
@@ -119,22 +130,64 @@ class PhoneA11yService : AccessibilityService() {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) probe = A11yProbe(this, d, o).also { it.register() }
         Log.i(TAG, "accessibility service connected")
         PhoneRegistry.controlListener?.onAccessibilityChanged(true)
+        // A rebind starts again from the XML's wide set, whatever the last connection narrowed to.
+        eventsWide = true
+        refreshEventMode()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val type = event?.eventType
+        // A task starting or ending is the only switch here; it shows up with a window change.
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            refreshEventMode()
+        }
         if (event != null) eventTexts.record(event)
-        clock.tick(event?.packageName, event?.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-            event?.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
-        if (event != null && event.eventType in setOf(AccessibilityEvent.TYPE_VIEW_CLICKED,
-                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED, AccessibilityEvent.TYPE_VIEW_SCROLLED,
-                AccessibilityEvent.TYPE_TOUCH_INTERACTION_START)) companionActivityAt = android.os.SystemClock.uptimeMillis()
+        clock.tick(event?.packageName, type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+        if (type != null && (type == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED || type == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
+                type == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START)) companionActivityAt = android.os.SystemClock.uptimeMillis()
         // A keyboard coming or going moves the control clear of it.
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) overlay?.onWindowsChanged()
+        if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) overlay?.onWindowsChanged()
         // Window changes retire both coordinates and screenshot authorization. Only an identified
         // window of this service's controls is exempt; switching to DSH itself is still a transition.
         if (event != null && invalidatesVisual(event.eventType) {
             overlay?.ownsWindow(event.windowId) == true
         }) driver?.windowChanged()
+    }
+
+    /**
+     * The full set costs the system one binder post and this process one main-thread wake per event;
+     * a video, an animation or a scrolling list makes window-content changes arrive dozens of times a
+     * second. res/xml/phone_accessibility_service.xml keeps that set with `notificationTimeout="0"`,
+     * because some apps send a view's text only in events (vivo's calculator) and a timeout delivers
+     * only the last event of each type. So the wide set stays while a phone task drives the screen or
+     * the companion reads it, and only the narrowed set runs while nothing does.
+     */
+    private fun refreshEventMode() = setEventsWide(wantsFullEvents())
+
+    /** A task drives the screen (the sampler's own busy test) or 「看屏」 is switched on. */
+    private fun wantsFullEvents(): Boolean =
+        CompanionScreenBridge.isEnabled(this) || PhoneRegistry.controlListener?.shownControls() != null
+
+    /** Called before a task's first tree read, so its own effects never land in the narrowed set. */
+    internal fun keepFullEvents() {
+        if (eventsWide) return
+        if (Looper.myLooper() == Looper.getMainLooper()) setEventsWide(true) else main.post { setEventsWide(true) }
+    }
+
+    private fun setEventsWide(wide: Boolean) {
+        if (destroyed || eventsWide == wide) return
+        val info = serviceInfo ?: return
+        info.eventTypes = if (wide) FULL_EVENT_TYPES else IDLE_EVENT_TYPES
+        info.notificationTimeout = if (wide) 0 else IDLE_NOTIFICATION_TIMEOUT_MS
+        try {
+            setServiceInfo(info)
+        } catch (e: Exception) {
+            Log.w(TAG, "setServiceInfo failed", e)
+            return
+        }
+        eventsWide = wide
     }
 
     /**
@@ -205,6 +258,19 @@ class PhoneA11yService : AccessibilityService() {
 
     companion object {
         private const val TAG = "DshA11y"
+
+        /** The event set in res/xml/phone_accessibility_service.xml, used whenever the screen matters. */
+        private const val FULL_EVENT_TYPES = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED or
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED or
+            AccessibilityEvent.TYPE_VIEW_SCROLLED
+
+        /** Idle: app and window switches only; no content, text, selection or scroll events. */
+        private const val IDLE_EVENT_TYPES = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED
+
+        /** Idle events of one type are coalesced; 0 is only for the wide set, whose text may live in events. */
+        private const val IDLE_NOTIFICATION_TIMEOUT_MS = 200
 
         internal fun invalidatesVisual(eventType: Int, ownOverlay: () -> Boolean): Boolean =
             (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||

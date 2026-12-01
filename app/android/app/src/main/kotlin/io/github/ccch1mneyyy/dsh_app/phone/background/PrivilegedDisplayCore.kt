@@ -101,6 +101,10 @@ class PrivilegedDisplayCore internal constructor(
     private var readerAllocationUncertain = false
     private var width = 0
     private var height = 0
+    // Preview frames reuse one whole-screen buffer pair; the preview worker is a single thread, and
+    // the buffers are replaced only when a frame's size changes, never on every 200 ms tick.
+    private var previewPixels: ByteBuffer? = null
+    private var previewSource: Bitmap? = null
     private val released = AtomicBoolean(false)
     private var strictOwner = hosted != null
     private var targetSequence: SelfCheckTargetSequence? = hosted?.target?.let { SelfCheckTargetSequence(it.owner, it.run, it.c2) }
@@ -1321,6 +1325,14 @@ class PrivilegedDisplayCore internal constructor(
     private fun stopPreview() {
         preview.configure(false)
         previewWorker.stop()
+        // Only a terminated worker proves no frame is still being filled into these buffers.
+        if (previewWorker.drained()) releasePreviewBuffers()
+    }
+
+    private fun releasePreviewBuffers() {
+        previewSource?.recycle()
+        previewSource = null
+        previewPixels = null
     }
 
     internal fun hasResources(): Boolean = lock.withLock { owner != null }
@@ -1330,10 +1342,15 @@ class PrivilegedDisplayCore internal constructor(
         lastReleasedOwner?.let { HostedRelease(it, lastReleaseNeverCreated, lastC2Release) }
     }
 
-    internal fun previewDrained(): Boolean = lock.withLock { previewWorker.drained() }
+    internal fun previewDrained(): Boolean = lock.withLock {
+        val drained = previewWorker.drained()
+        // A stop that timed out frees them here, once the encoder has really stopped.
+        if (drained) releasePreviewBuffers()
+        drained
+    }
 
     private fun renderPreview(ticket: BackgroundPreviewState.Ticket) {
-        var bitmap: Bitmap? = null
+        var source: Bitmap? = null
         var thumbnail: Bitmap? = null
         try {
             // Agent dispatch owns this same lock for its complete capture, including the wait.
@@ -1346,32 +1363,37 @@ class PrivilegedDisplayCore internal constructor(
                 if (image != null) try {
                     val plane = image.planes.singleOrNull() ?: throw Fault("screenshotFailed")
                     if (plane.pixelStride != 4 || plane.rowStride < width * 4) throw Fault("screenshotFailed")
-                    val pixels = ByteBuffer.allocate(width * height * 4)
-                    val source = plane.buffer.duplicate()
+                    val bytes = width * height * 4
+                    val pixels = previewPixels?.takeIf { it.capacity() >= bytes }
+                        ?: ByteBuffer.allocate(bytes).also { previewPixels = it }
+                    pixels.clear()
+                    val planeBuffer = plane.buffer.duplicate()
                     for (row in 0 until height) {
                         val start = row * plane.rowStride
-                        source.limit(start + width * 4); source.position(start)
-                        pixels.put(source)
+                        planeBuffer.limit(start + width * 4); planeBuffer.position(start)
+                        pixels.put(planeBuffer)
                     }
                     pixels.flip()
-                    bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                    bitmap!!.copyPixelsFromBuffer(pixels)
+                    val frame = previewFrame(width, height)
+                    frame.copyPixelsFromBuffer(pixels)
+                    source = frame
                 } finally { image.close() }
                 // All Image/buffer access ends before releaseAll can close its ImageReader.
             } finally { lock.unlock() }
-            if (bitmap == null) {
+            if (source == null) {
                 val raw = ticket.candidate ?: return // A static frame keeps the same cached image.
-                bitmap = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
-                bitmap!!.copyPixelsFromBuffer(ByteBuffer.wrap(raw.pixels))
+                val frame = previewFrame(raw.width, raw.height)
+                frame.copyPixelsFromBuffer(ByteBuffer.wrap(raw.pixels))
+                source = frame
             }
             preview.consumed(ticket)
-            val source = bitmap!!
-            if (isMostlyBlack(source)) { preview.unavailable(ticket, "blackFrame"); return }
-            val scale = minOf(1f, 360f / minOf(source.width, source.height),
-                800f / maxOf(source.width, source.height))
-            val w = (source.width * scale).toInt().coerceAtLeast(1)
-            val h = (source.height * scale).toInt().coerceAtLeast(1)
-            val small = Bitmap.createScaledBitmap(source, w, h, true).also { thumbnail = it }
+            val frame = source ?: return
+            if (isMostlyBlack(frame)) { preview.unavailable(ticket, "blackFrame"); return }
+            val scale = minOf(1f, 360f / minOf(frame.width, frame.height),
+                800f / maxOf(frame.width, frame.height))
+            val w = (frame.width * scale).toInt().coerceAtLeast(1)
+            val h = (frame.height * scale).toInt().coerceAtLeast(1)
+            val small = Bitmap.createScaledBitmap(frame, w, h, true).also { thumbnail = it }
             val pixels = IntArray(w * h)
             small.getPixels(pixels, 0, w, 0, 0, w, h)
             if (!preview.changed(ticket, pixels, w, h)) return
@@ -1385,10 +1407,17 @@ class PrivilegedDisplayCore internal constructor(
         } catch (_: Exception) {
             preview.unavailable(ticket, "captureFailed")
         } finally {
-            if (thumbnail !== bitmap) thumbnail?.recycle()
-            bitmap?.recycle()
+            thumbnail?.recycle()
             preview.finish(ticket)
         }
+    }
+
+    /** The one preview frame buffer; a new frame size (a new display) replaces it. */
+    private fun previewFrame(w: Int, h: Int): Bitmap {
+        val cached = previewSource
+        if (cached != null && cached.width == w && cached.height == h) return cached
+        cached?.recycle()
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { previewSource = it }
     }
 
     // ---- UiAutomation control-tree read ------------------------------------

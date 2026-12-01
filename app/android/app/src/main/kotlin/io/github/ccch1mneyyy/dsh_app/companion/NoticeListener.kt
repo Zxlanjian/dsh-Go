@@ -32,8 +32,9 @@ class NoticeListener : NotificationListenerService() {
     private fun read(sbn: StatusBarNotification, replay: Boolean) {
         if (sbn.user != Process.myUserHandle() || sbn.packageName == packageName) return
         val pkg = sbn.packageName
-        if (!notices.canObserve(this, pkg, sbn.key, sbn.postTime, replay)) return
         val notification = sbn.notification
+        // Category and progress first: no such record is ever read, so it must not pay the
+        // listener-access binder calls or a statistics write (a download updates by the second).
         if (!NoticeFilter.acceptsCategory(notification.category, sbn.isOngoing,
                 notification.flags and Notification.FLAG_FOREGROUND_SERVICE != 0)) return
         try {
@@ -43,6 +44,7 @@ class NoticeListener : NotificationListenerService() {
                 extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
                 extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN) ||
                 notification.category == null && extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)) return
+            if (!notices.canObserve(this, pkg, sbn.key, sbn.postTime, replay)) return
             val fields = mutableListOf<CharSequence>()
             for (field in listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TITLE_BIG, Notification.EXTRA_TEXT,
                     Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_SUMMARY_TEXT,
@@ -54,7 +56,7 @@ class NoticeListener : NotificationListenerService() {
             notices.accept(this, pkg, sbn.key, sbn.postTime, segment, extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         } catch (e: RuntimeException) {
             // Bundle data comes from another package. Never expose a malformed value in diagnostic logs.
-            Log.w("CompanionNotices", "Skipped malformed notification: " + e.javaClass.simpleName)
+            Log.w("CompanionNotices", "Skipped notification: " + e.javaClass.simpleName)
         }
     }
 

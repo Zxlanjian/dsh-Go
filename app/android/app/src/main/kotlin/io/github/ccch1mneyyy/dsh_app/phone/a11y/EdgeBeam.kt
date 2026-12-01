@@ -21,6 +21,7 @@ import android.view.RoundedCorner
 import android.view.View
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
+import io.github.ccch1mneyyy.dsh_app.performance.PerformancePolicy
 import kotlin.math.roundToInt
 
 /**
@@ -68,7 +69,8 @@ internal class EdgeBeam(private val context: Context, private val wm: WindowMana
     fun attach(title: CharSequence, dark: Boolean, seed: Int, hidden: Boolean): Boolean {
         view.setLook(dark, seed)
         if (attached) return true
-        val motion = OverlayMotion.on()
+        // 轻量档 (or a hot device) draws the still rim only: no per-frame work at all while a task runs.
+        val motion = OverlayMotion.on() && !PerformancePolicy.lightweight(context)
         clock = EdgeBeamClock(motion)
         view.travels = motion
         removeWhenGone = false
@@ -160,7 +162,7 @@ internal class EdgeBeam(private val context: Context, private val wm: WindowMana
         val now = SystemClock.uptimeMillis()
         if (removeWhenGone && clock.gone(now)) { remove(); return }
         val animating = clock.animating(now, view.drifts)
-        // The beams glide round at 60 fps at most, also on a 120 Hz screen.
+        // The beams glide round at 30 fps at most, also on a 120 Hz screen.
         if (!animating || now - drawnAt >= EdgeBeamSpec.FRAME_MS) {
             clock.frame(now)
             view.show(clock.fadeNow, clock.stillNow, clock.phase)

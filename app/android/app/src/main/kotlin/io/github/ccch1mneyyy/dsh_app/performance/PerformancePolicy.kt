@@ -25,6 +25,16 @@ object PerformancePolicy {
         env.putAll(PerformanceRules.engineEnvironment(p, light, env, PerformanceRules.manifestEnvironment(argv, launchEnv)))
     }
 
+    /**
+     * 轻量档 for native surfaces (the accessibility rim): the person's 性能 setting or a thermal
+     * downgrade. No device probe here — it is read on the main thread when a task starts, and the
+     * tier default is decided at launch, not per frame.
+     */
+    fun lightweight(context: Context): Boolean {
+        if (ThermalRuntime.lightweight == true) return true
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(MODE, null) == "light"
+    }
+
     private fun hot(context: Context): Boolean = ThermalRuntime.lightweight ?: if (Build.VERSION.SDK_INT < 29) false else runCatching {
         val manager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         (manager?.currentThermalStatus ?: 0) >= ThermalPolicy.MODERATE

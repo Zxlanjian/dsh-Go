@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import java.io.ByteArrayOutputStream
@@ -43,6 +44,10 @@ internal class CompanionNotices private constructor(private val app: Context) {
     private var retiring: NoticeListener? = null
     private var watching = false
     private var previous: NoticeAccess? = null
+    // One answer for every notification that arrives in the same moment: the screen, keyguard and
+    // grant signals below re-read it, everyone else reuses it for [ACCESS_TTL_MS].
+    private class CachedAccess(val state: NoticeAccess, val at: Long)
+    @Volatile private var cachedAccess: CachedAccess? = null
     private var epoch = System.currentTimeMillis()
     // Deferred summaries may cross a lock/unlock, but never a consent change or a cold process.
     private var consentEpoch = epoch
@@ -71,7 +76,17 @@ internal class CompanionNotices private constructor(private val app: Context) {
         watching = enabled
     }
 
-    fun access(): NoticeAccess {
+    fun access(): NoticeAccess = access(force = false)
+
+    /**
+     * [force] re-reads the component, listener grant and keyguard state; the signals that can change
+     * them (screen on/off, unlock, enabled listener list, our own switch) pass it. Everything else
+     * reuses the answer, so one notification no longer pays six binder calls for two [access] reads.
+     */
+    private fun access(force: Boolean): NoticeAccess {
+        val now = SystemClock.elapsedRealtime()
+        val cached = cachedAccess
+        if (!force && cached != null && now >= cached.at && now - cached.at < ACCESS_TTL_MS) return cached.state
         val enabled = app.packageManager.getComponentEnabledSetting(component) ==
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED // manifest default is disabled
         val granted = if (Build.VERSION.SDK_INT >= 27) {
@@ -84,6 +99,7 @@ internal class CompanionNotices private constructor(private val app: Context) {
         val keyguard = app.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
         val state = NoticeAccess(enabled, granted, power.isInteractive && !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked)
+        cachedAccess = CachedAccess(state, now)
         val old = previous
         previous = state
         if (old != state) {
@@ -109,7 +125,7 @@ internal class CompanionNotices private constructor(private val app: Context) {
     }
 
     fun refreshBinding() {
-        val state = access()
+        val state = access(force = true)
         when (noticeBinding(state, listener != null)) {
             NoticeBinding.UNBIND -> {
                 val old = listener
@@ -133,6 +149,8 @@ internal class CompanionNotices private constructor(private val app: Context) {
         if (listener !== service && retiring !== service) return
         if (listener === service) listener = null
         if (retiring === service) retiring = null
+        // The process may go with the listener: hand over what it has counted instead of a timer.
+        statistics.flush()
         // An unlock can race the acknowledgement of requestUnbind. Retry at that boundary.
         refreshBinding()
     }
@@ -241,6 +259,9 @@ internal class CompanionNotices private constructor(private val app: Context) {
 
     companion object {
         private const val LISTENERS = "enabled_notification_listeners"
+
+        /** How long one [access] answer may be reused if a ROM drops every screen/grant signal. */
+        private const val ACCESS_TTL_MS = 30_000L
         private var instance: CompanionNotices? = null
         fun get(context: Context): CompanionNotices =
             instance ?: CompanionNotices(context.applicationContext).also { instance = it }
