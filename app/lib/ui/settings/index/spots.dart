@@ -960,6 +960,19 @@ abstract final class Spots {
     title: (l) => l.hubInterfaceHome,
     keywords: (l) => l.searchKwUiMode,
   );
+  // 模式 › the two ways in other than 工作 (设置 › 界面).
+  static final showCompanion = SettingSpot(
+    'show-companion',
+    page: SettingsPageId.interface,
+    title: (l) => l.modeShowCompanion,
+    keywords: (l) => l.modeShowCompanionHint,
+  );
+  static final showTavern = SettingSpot(
+    'show-tavern',
+    page: SettingsPageId.interface,
+    title: (l) => l.modeShowTavern,
+    keywords: (l) => l.modeShowTavernHint,
+  );
   static final hardwareEnterSends = SettingSpot(
     'hardware-enter-sends',
     page: SettingsPageId.interface,
@@ -1322,6 +1335,8 @@ final _rows = <SettingSpot>[
   Spots.petMake,
   Spots.workshop,
   Spots.uiMode,
+  Spots.showCompanion,
+  Spots.showTavern,
   Spots.hardwareEnterSends,
   Spots.chatSuggestions,
   Spots.feelHaptics,

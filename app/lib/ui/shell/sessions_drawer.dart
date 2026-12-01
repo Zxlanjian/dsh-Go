@@ -23,6 +23,7 @@ import '../../state/drawer_view_state.dart';
 import '../../state/session_attention_state.dart';
 import '../../state/session_deletion_state.dart';
 import '../../state/sessions_state.dart';
+import '../../state/settings_state.dart';
 import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
 import '../bots/bots_page.dart' show BotsPage, UnreadBadge;
@@ -197,14 +198,16 @@ class SessionsDrawer extends ConsumerWidget {
         onClose: onClose,
         trailing: switcher ? null : _ViewOptionsKey(onClose: onClose, besideSearch: true),
       ),
-      // 伙伴小屋 has a fixed place here, whatever list or host is showing.
-      CompanionDrawerRow(
-        onTap: () {
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CompanionPage(sections: true)));
-          // Close once the page covers us, so "back" lands on the chat.
-          Future<void>.delayed(AppMotion.slow, onClose);
-        },
-      ),
+      // 伙伴小屋 has a fixed place here, whatever list or host is showing;
+      // 设置 › 界面 › 模式 can take the row away without touching her room.
+      if (ref.watch(settingsProvider.select((s) => s.showCompanion)))
+        CompanionDrawerRow(
+          onTap: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CompanionPage(sections: true)));
+            // Close once the page covers us, so "back" lands on the chat.
+            Future<void>.delayed(AppMotion.slow, onClose);
+          },
+        ),
       // The workspace switcher (once the host's workspace list has
       // arrived) and the list's options, then the status filters. With no
       // switcher the options sit beside the search bar instead of alone on an

@@ -5,5 +5,9 @@
   "modeWorkSubtitle": "Get things done with DSH",
   "modeCompanionShort": "Companion",
   "modeTavernSubtitle": "Import a character card and start a story",
-  "modeStartup": "Open on launch"
+  "modeStartup": "Open on launch",
+  "modeShowCompanion": "Companion room",
+  "modeShowCompanionHint": "Off hides it from the drawer and the mode switch",
+  "modeShowTavern": "Tavern",
+  "modeShowTavernHint": "Off hides it from the mode switch and the launch"
 }

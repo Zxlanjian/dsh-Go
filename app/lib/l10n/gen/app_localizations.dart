@@ -23820,6 +23820,30 @@ abstract class L10n {
   /// **'启动时进入'**
   String get modeStartup;
 
+  /// No description provided for @modeShowCompanion.
+  ///
+  /// In zh, this message translates to:
+  /// **'伙伴小屋入口'**
+  String get modeShowCompanion;
+
+  /// No description provided for @modeShowCompanionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后抽屉和模式切换里都不再出现'**
+  String get modeShowCompanionHint;
+
+  /// No description provided for @modeShowTavern.
+  ///
+  /// In zh, this message translates to:
+  /// **'酒馆入口'**
+  String get modeShowTavern;
+
+  /// No description provided for @modeShowTavernHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后模式切换里不再出现，启动也不进入'**
+  String get modeShowTavernHint;
+
   /// No description provided for @nearbyThisChat.
   ///
   /// In zh, this message translates to:

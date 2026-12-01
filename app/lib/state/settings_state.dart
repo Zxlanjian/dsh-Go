@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/l10n.dart';
 import '../performance/performance_state.dart';
 import '../secrets/secure_storage.dart';
+import 'app_mode_state.dart';
 import 'provider_keys.dart';
 import 'read_list_epoch.dart';
 
@@ -22,6 +23,8 @@ class AppSettings {
     this.phoneStorage = false,
     this.webPhoneLayout = true,
     this.chatSuggestions = true,
+    this.showCompanion = true,
+    this.showTavern = true,
     this.hardwareEnterSends = false,
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
@@ -55,6 +58,15 @@ class AppSettings {
 
   /// Show the fixed suggestion cards on the native chat's start page.
   final bool chatSuggestions;
+
+  /// Show 伙伴小屋 where modes are listed: its row in the drawer, its row in
+  /// the 模式 sheet. Off only hides the ways in; her room, her memory and the
+  /// services she runs stay as they are.
+  final bool showCompanion;
+
+  /// Show 酒馆 where modes are listed, and open it on launch. Off only hides
+  /// the ways in; the character cards and stories stay on disk.
+  final bool showTavern;
 
   /// Hardware Enter sends; Shift+Enter and the software keyboard still insert newlines.
   final bool hardwareEnterSends;
@@ -93,6 +105,8 @@ class AppSettings {
     bool? phoneStorage,
     bool? webPhoneLayout,
     bool? chatSuggestions,
+    bool? showCompanion,
+    bool? showTavern,
     bool? hardwareEnterSends,
     double? chatTextScale,
     bool? foldCompletedTurns,
@@ -109,6 +123,8 @@ class AppSettings {
     phoneStorage: phoneStorage ?? this.phoneStorage,
     webPhoneLayout: webPhoneLayout ?? this.webPhoneLayout,
     chatSuggestions: chatSuggestions ?? this.chatSuggestions,
+    showCompanion: showCompanion ?? this.showCompanion,
+    showTavern: showTavern ?? this.showTavern,
     hardwareEnterSends: hardwareEnterSends ?? this.hardwareEnterSends,
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
@@ -135,6 +151,8 @@ class SettingsController extends Notifier<AppSettings> {
   static const _phoneStorageKey = 'phone_storage';
   static const _webPhoneLayoutKey = 'web_phone_layout';
   static const _chatSuggestionsKey = 'chat_suggestions';
+  static const _showCompanionKey = 'show_companion';
+  static const _showTavernKey = 'show_tavern';
   static const _hardwareEnterKey = 'hardware_enter_sends';
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
@@ -183,6 +201,8 @@ class SettingsController extends Notifier<AppSettings> {
       phoneStorage: prefs.getBool(_phoneStorageKey) ?? false,
       webPhoneLayout: prefs.getBool(_webPhoneLayoutKey) ?? true,
       chatSuggestions: prefs.getBool(_chatSuggestionsKey) ?? true,
+      showCompanion: prefs.getBool(_showCompanionKey) ?? true,
+      showTavern: prefs.getBool(_showTavernKey) ?? true,
       hardwareEnterSends: prefs.getBool(_hardwareEnterKey) ?? false,
       chatTextScale: _knownScale(prefs.getDouble(_chatTextScaleKey)),
       foldCompletedTurns: prefs.getBool(_foldTurnsKey) ?? true,
@@ -313,6 +333,33 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(chatSuggestions: value);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_chatSuggestionsKey, value);
+  }
+
+  /// Hides or shows 伙伴小屋's ways in. Off touches neither her room and memory
+  /// nor the services she keeps running; a launch that opened into her room
+  /// goes to 工作 instead.
+  Future<void> setShowCompanion(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return;
+    state = state.copyWith(showCompanion: value);
+    if (!value && ref.read(appModeProvider).startup == AppMode.companion) {
+      await ref.read(appModeProvider.notifier).setStartup(AppMode.work);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_showCompanionKey, value);
+  }
+
+  /// Hides or shows 酒馆's way in; the cards and stories stay on disk, and a
+  /// launch that opened into 酒馆 goes to 工作 instead.
+  Future<void> setShowTavern(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return;
+    state = state.copyWith(showTavern: value);
+    if (!value && ref.read(appModeProvider).startup == AppMode.tavern) {
+      await ref.read(appModeProvider.notifier).setStartup(AppMode.work);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_showTavernKey, value);
   }
 
   Future<void> setAutoStartLocal(bool value) async {

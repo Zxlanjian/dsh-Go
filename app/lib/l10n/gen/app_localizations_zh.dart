@@ -12828,6 +12828,18 @@ class L10nZh extends L10n {
   String get modeStartup => '启动时进入';
 
   @override
+  String get modeShowCompanion => '伙伴小屋入口';
+
+  @override
+  String get modeShowCompanionHint => '关闭后抽屉和模式切换里都不再出现';
+
+  @override
+  String get modeShowTavern => '酒馆入口';
+
+  @override
+  String get modeShowTavernHint => '关闭后模式切换里不再出现，启动也不进入';
+
+  @override
   String get nearbyThisChat => '本对话';
 
   @override

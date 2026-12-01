@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/app_mode_state.dart';
+import '../../state/settings_state.dart';
 import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
 import '../companion/companion_page.dart';
@@ -101,6 +102,10 @@ class ModeSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final startup = ref.watch(appModeProvider.select((s) => s.startup));
+    // 设置 › 界面 › 模式 can take 伙伴小屋 or 酒馆 away from every list of modes.
+    final showCompanion = ref.watch(settingsProvider.select((s) => s.showCompanion));
+    final showTavern = ref.watch(settingsProvider.select((s) => s.showTavern));
+    final modes = [AppMode.work, if (showCompanion) AppMode.companion, if (showTavern) AppMode.tavern];
     String subtitle(AppMode mode) => switch (mode) {
       AppMode.work => l10n.modeWorkSubtitle,
       AppMode.companion => l10n.companionEntrySubtitle,
@@ -116,7 +121,7 @@ class ModeSheet extends ConsumerWidget {
           SheetGroup(
             margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
             children: [
-              for (final mode in AppMode.values)
+              for (final mode in modes)
                 Semantics(
                   key: ValueKey('mode-row-${mode.name}'),
                   selected: mode == current,
@@ -134,19 +139,22 @@ class ModeSheet extends ConsumerWidget {
                 ),
             ],
           ),
-          SheetGroup(
-            margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
-            children: [
-              SettingsSegmentTile<AppMode>(
-                key: const ValueKey('mode-startup'),
-                title: l10n.modeStartup,
-                tinted: false,
-                segments: [for (final mode in AppMode.values) PillSegment(mode, appModeShortLabel(l10n, mode))],
-                selected: startup,
-                onChanged: (mode) => unawaited(ref.read(appModeProvider.notifier).setStartup(mode)),
-              ),
-            ],
-          ),
+          // One mode left is no choice; a stored choice that just got hidden
+          // reads as 工作 until its setter moves it.
+          if (modes.length >= 2)
+            SheetGroup(
+              margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
+              children: [
+                SettingsSegmentTile<AppMode>(
+                  key: const ValueKey('mode-startup'),
+                  title: l10n.modeStartup,
+                  tinted: false,
+                  segments: [for (final mode in modes) PillSegment(mode, appModeShortLabel(l10n, mode))],
+                  selected: modes.contains(startup) ? startup : AppMode.work,
+                  onChanged: (mode) => unawaited(ref.read(appModeProvider.notifier).setStartup(mode)),
+                ),
+              ],
+            ),
           const SizedBox(height: 4),
         ],
       ),

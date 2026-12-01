@@ -54,6 +54,15 @@ class InterfacePage extends ConsumerWidget {
     final engine = ref.watch(engineSettingsProvider).value;
     final quickPanel = ref.watch(quickPanelProvider);
     final startup = ref.watch(appModeProvider.select((s) => s.startup));
+    // 模式 › 启动时进入 offers only the modes left on; one left is no choice,
+    // so the row goes (and a stored choice that just got hidden reads as 工作
+    // for the frame before its setter moves it).
+    final startupModes = [
+      for (final m in AppMode.values)
+        if (m != AppMode.companion || settings.showCompanion)
+          if (m != AppMode.tavern || settings.showTavern) m,
+    ];
+    final startupOffered = startupModes.length >= 2;
     final sounds = ref.watch(operatingSystemProvider) != 'ohos';
     return AppPage.list(
       title: l10n.hubSettingsInterface,
@@ -61,12 +70,29 @@ class InterfacePage extends ConsumerWidget {
         SettingsSection(
           title: l10n.modeSheetTitle,
           children: [
-            SettingsSegmentTile<AppMode>(
-              key: const ValueKey('interface-startup-mode'),
-              title: l10n.modeStartup,
-              segments: [for (final m in AppMode.values) PillSegment(m, appModeShortLabel(l10n, m))],
-              selected: startup,
-              onChanged: (m) => unawaited(ref.read(appModeProvider.notifier).setStartup(m)),
+            if (startupOffered)
+              SettingsSegmentTile<AppMode>(
+                key: const ValueKey('interface-startup-mode'),
+                title: l10n.modeStartup,
+                segments: [for (final m in startupModes) PillSegment(m, appModeShortLabel(l10n, m))],
+                selected: startupModes.contains(startup) ? startup : AppMode.work,
+                onChanged: (m) => unawaited(ref.read(appModeProvider.notifier).setStartup(m)),
+              ),
+            // Ways into the two modes other than 工作; off hides them without
+            // touching what they keep (her room, the cards and stories).
+            SettingsSwitchTile(
+              key: const ValueKey('show-companion-entry'),
+              spot: Spots.showCompanion,
+              subtitle: l10n.modeShowCompanionHint,
+              value: settings.showCompanion,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setShowCompanion(v)),
+            ),
+            SettingsSwitchTile(
+              key: const ValueKey('show-tavern-entry'),
+              spot: Spots.showTavern,
+              subtitle: l10n.modeShowTavernHint,
+              value: settings.showTavern,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setShowTavern(v)),
             ),
           ],
         ),

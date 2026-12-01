@@ -13554,6 +13554,18 @@ class L10nEn extends L10n {
   String get modeStartup => 'Open on launch';
 
   @override
+  String get modeShowCompanion => 'Companion room';
+
+  @override
+  String get modeShowCompanionHint => 'Off hides it from the drawer and the mode switch';
+
+  @override
+  String get modeShowTavern => 'Tavern';
+
+  @override
+  String get modeShowTavernHint => 'Off hides it from the mode switch and the launch';
+
+  @override
   String get nearbyThisChat => 'This chat';
 
   @override
