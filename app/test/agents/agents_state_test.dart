@@ -124,8 +124,16 @@ void main() {
       expect(lead.hasTeam, isTrue);
       expect(lead.leadId, parentId);
       expect(lead.team!.teammates, hasLength(2));
+      // Two of the three children are on the roster; 查 CI 日志 came from the
+      // subagent tool and is counted next to them.
+      expect(lead.children, 3);
+      expect(lead.otherChildren, 1);
       final mate = container.read(headerAgentsProvider(testsId));
       expect(mate.leadId, parentId);
+      // A teammate's header is its Lead's team entry: the same count, not its
+      // own children.
+      expect(mate.children, 0);
+      expect(mate.otherChildren, 1);
     });
 
     test('nothing to show for an unknown or lonely conversation', () {

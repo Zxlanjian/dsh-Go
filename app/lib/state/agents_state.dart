@@ -215,7 +215,14 @@ final subagentParentProvider = Provider.autoDispose.family<SubagentParent?, Stri
 
 /// What the chat header shows for the current conversation.
 class HeaderAgents {
-  const HeaderAgents({this.parent, this.children = 0, this.running = 0, this.team, this.leadId});
+  const HeaderAgents({
+    this.parent,
+    this.children = 0,
+    this.otherChildren = 0,
+    this.running = 0,
+    this.team,
+    this.leadId,
+  });
 
   /// Set in a subagent conversation: the breadcrumb back.
   final SubagentParent? parent;
@@ -223,6 +230,10 @@ class HeaderAgents {
   /// Direct children and how many of them run.
   final int children;
   final int running;
+
+  /// Children the team's roster doesn't name: dispatched with the subagent
+  /// tool, so only the lineage knows them.
+  final int otherChildren;
 
   /// The Lead's team when the Agent Teams bundle is on.
   final TeamSnapshot? team;
@@ -239,6 +250,7 @@ class HeaderAgents {
       other.parent?.label == parent?.label &&
       other.parent?.parentTitle == parent?.parentTitle &&
       other.children == children &&
+      other.otherChildren == otherChildren &&
       other.running == running &&
       other.leadId == leadId &&
       other.team?.teammates.length == team?.teammates.length &&
@@ -250,6 +262,7 @@ class HeaderAgents {
     parent?.label,
     parent?.parentTitle,
     children,
+    otherChildren,
     running,
     leadId,
     team?.teammates.length,
@@ -266,9 +279,15 @@ final headerAgentsProvider = Provider.autoDispose.family<HeaderAgents, String>((
   // Lead's.
   final leadId = parent?.address.parentSessionId ?? sessionId;
   final team = sessions[leadId]?.projections.agentTeam;
+  // Teammates are on the roster (the list hint and its events name them); a
+  // child dispatched with the subagent tool is not, and the header counts it
+  // next to them — the Lead's children, which is what its team page lists.
+  final roster = {for (final member in team?.members ?? const <TeamMember>[]) member.id};
+  final leadChildren = leadId == sessionId ? children : ref.watch(subagentLineageProvider(leadId));
   return HeaderAgents(
     parent: parent,
     children: children.length,
+    otherChildren: leadChildren.where((c) => !roster.contains(c.id)).length,
     running: children.where((c) => c.running).length,
     team: team,
     leadId: team == null ? null : leadId,

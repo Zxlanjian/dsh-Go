@@ -183,13 +183,25 @@ class _TeamView extends ConsumerWidget {
     final l10n = context.l10n;
     final sessions = ref.watch(hostSessionsProvider);
     final members = teamMembers(team, sessions);
+    // Children of the Lead the roster doesn't name: dispatched with the
+    // subagent tool, they belong on this page rather than nowhere.
+    final roster = {for (final member in team.members) member.id};
+    final subagents = [
+      for (final node in ref.watch(subagentLineageProvider(leadId)))
+        if (!roster.contains(node.id)) node,
+    ];
     final leadTitle = sessions[leadId]?.title?.trim();
     final running = members.where((m) => m.running).length;
     final done = team.tasks.where((t) => t.status == 'completed').length;
     final colors = DshColors.of(context);
 
     final content = switch (tab) {
-      _TeamTab.members => _MembersTab(members: members, currentId: currentId, onOpen: onOpen),
+      _TeamTab.members => _MembersTab(
+        members: members,
+        subagents: subagents,
+        currentId: currentId,
+        onOpen: onOpen,
+      ),
       _TeamTab.tasks => _TasksTab(tasks: team.tasks),
       _TeamTab.messages => _MessagesTab(leadId: leadId, members: members),
     };
@@ -301,9 +313,17 @@ class _AvatarStack extends StatelessWidget {
 // 成员
 
 class _MembersTab extends ConsumerWidget {
-  const _MembersTab({required this.members, required this.currentId, required this.onOpen});
+  const _MembersTab({
+    required this.members,
+    required this.subagents,
+    required this.currentId,
+    required this.onOpen,
+  });
 
   final List<TeamMemberView> members;
+
+  /// The Lead's children outside the roster (the subagent tool's).
+  final List<SubagentNode> subagents;
   final String currentId;
   final ValueChanged<TeamMember> onOpen;
 
@@ -347,6 +367,17 @@ class _MembersTab extends ConsumerWidget {
               ),
           ],
         ),
+        if (subagents.isNotEmpty)
+          SubagentTreeCard(
+            nodes: subagents,
+            title: l10n.botsSubagents,
+            currentId: currentId,
+            margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            onOpen: (node) {
+              selectSubagent(ref, node.address);
+              Navigator.of(context).popUntil((route) => route.isFirst);
+            },
+          ),
         if (lone)
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),

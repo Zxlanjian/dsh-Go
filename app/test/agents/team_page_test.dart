@@ -72,6 +72,43 @@ void main() {
     expect(find.text('1 位成员在工作'), findsOneWidget);
   });
 
+  testWidgets('a child outside the roster is listed under 子代理, and opens', (tester) async {
+    await tester.runAsync(loadGoldenFonts);
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(780, 1688);
+    addTearDown(tester.view.reset);
+    // Pushed over a first route, as from the chat header.
+    await tester.pumpWidget(
+      goldenApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(TeamPage.route()),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+        brightness: Brightness.light,
+        overrides: _overrides(team: sampleTeam()),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    expect(find.text('子代理'), findsOneWidget);
+    // 查 CI 日志 was dispatched with the subagent tool: not a teammate.
+    expect(find.text('查 CI 日志'), findsOneWidget);
+    // A teammate's own child belongs under the teammate, not on the Lead's page.
+    expect(find.text('对照官方文档'), findsNothing);
+    final container = ProviderScope.containerOf(tester.element(find.byType(TeamPage)));
+    await tester.tap(find.text('查 CI 日志'));
+    await settle(tester);
+    expect(find.byType(TeamPage), findsNothing);
+    expect(container.read(currentSessionProvider), brokenId);
+    expect(fakeConnection.client.subagentRoute(brokenId)?.parentSessionId, parentId);
+  });
+
   testWidgets('a teammate opens its conversation through the Lead', (tester) async {
     await tester.runAsync(loadGoldenFonts);
     tester.view.devicePixelRatio = 2;

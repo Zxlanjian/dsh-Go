@@ -158,7 +158,9 @@ class HeaderAgentsKey extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final team = agents.hasTeam ? agents.team : null;
-    final count = team != null ? team.teammates.length : agents.children;
+    // The team page lists the teammates and, under them, the children the
+    // team's roster doesn't name; the capsule counts both.
+    final count = team != null ? team.teammates.length + agents.otherChildren : agents.children;
     final running = agents.running > 0;
     final label = team != null
         ? (count > 0 ? l10n.botsTeamMemberCount(count) : l10n.botsAgentTeam)
