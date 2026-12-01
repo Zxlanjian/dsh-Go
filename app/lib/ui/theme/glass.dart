@@ -150,10 +150,11 @@ class GlassSurface extends StatelessWidget {
     if (uiTraceEnabled) {
       uiTrace('glass', 'build', {'tier': tier.name, 'blur': useBlur, 'grouped': grouped});
     }
-    // Opaque whether a panel is sliding or settled: no bright-then-dark flash, and nothing
-    // shows through while it is being pulled out.
+    // Sliding: the glass tint made opaque, settling into the glass itself. Same colour, so
+    // no bright-then-dark flash. The app's blur switch (DshSurfaces.blurEnabled) turns the
+    // glass off entirely, leaving the opaque fallback.
     final fill = useBlur
-        ? s.fill.withValues(alpha: 1)
+        ? Color.lerp(s.fill.withValues(alpha: 1), s.fill, settled ?? 1)!
         : (reduce || s.blurs ? s.fallbackFill : s.fill);
     final shape = _shape;
     final textDirection = Directionality.maybeOf(context);
