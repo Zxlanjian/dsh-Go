@@ -163,7 +163,9 @@ ThemeData _build(
   // 输入框 / Chip 的填充:与卡片玻璃同值,保证"表单是长在页面上的"。
   final fieldFill = surfaces.card.fallbackFill;
   // 弹出层(对话框、菜单)用不透明面:它们压在遮罩上,不需要也不应该透。
-  final popupFill = isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLowest;
+  // 浅色是弹层的浅灰(DshSurfaces.light 的 sheet 兜底色),要和页面背景
+  // 拉开层次;深色仍是高一档石板灰。
+  final popupFill = isDark ? scheme.surfaceContainerHigh : surfaces.sheet.fallbackFill;
 
   return ThemeData(
     useMaterial3: true,

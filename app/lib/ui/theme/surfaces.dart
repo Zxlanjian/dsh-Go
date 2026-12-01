@@ -155,10 +155,14 @@ class DshSurfaces extends ThemeExtension<DshSurfaces> {
   };
 
   /// 浅色:晨雾渐变 + 白玻璃。渐变、阴影、实色兜底跟配色的中性色走;
-  /// 玻璃本身是白的,高光也是白的 —— 换了配色,玻璃还是玻璃。
+  /// 玻璃本身是白的,高光也是白的 —— 换了配色,玻璃还是玻璃。窗口面
+  /// ([sheet])例外:一档浅灰([DshPalette.windowLight]),浮起来的弹层、
+  /// 菜单和抽屉不跟页面抢亮。
   factory DshSurfaces.light(AppAccent accent, {bool blurEnabled = true}) {
     final n = NeutralTones.forAccent(accent);
     final ink = n.shadowInk;
+    // 近灰,换配色只换色相。
+    final window = NeutralTones.tint(DshPalette.windowLight, accent);
     const white = Color(0xFFFFFFFF);
     return DshSurfaces(
       backdropTop: n.mistTop,
@@ -183,10 +187,11 @@ class DshSurfaces extends ThemeExtension<DshSurfaces> {
         ],
       ),
       sheet: GlassStyle(
-        fill: n.mistLow.withValues(alpha: 0.82),
-        fallbackFill: n.mistLow,
-        hairline: ink.withValues(alpha: 0.07),
-        rim: white.withValues(alpha: 0.90),
+        // 开模糊时也是浅灰透下去,关模糊时不透明浅灰:两种都离页面亮面一档。
+        fill: window.withValues(alpha: 0.88),
+        fallbackFill: window,
+        hairline: ink.withValues(alpha: 0.08),
+        rim: white.withValues(alpha: 0.60),
         blurSigma: 24,
         saturation: 1.4,
         shadows: [BoxShadow(color: ink.withValues(alpha: 0.10), blurRadius: 32, offset: const Offset(0, 8))],

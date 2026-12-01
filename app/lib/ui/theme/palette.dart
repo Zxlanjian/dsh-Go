@@ -49,6 +49,11 @@ abstract final class DshPalette {
   static const mistHigh = Color(0xFFE7EBF4);
   static const mistHighest = Color(0xFFDFE4EE);
 
+  /// 窗口面:对话框、底部弹层、弹出菜单、抽屉和玻璃面板的底。一档浅灰,
+  /// 比页面底色暗,浮起来的面读作"压在上面",而不是一整片亮白。深色弹层
+  /// 不用它(仍是石板灰)。各配色按 [NeutralTones.tint] 换到同一色相上。
+  static const windowLight = Color(0xFFECEEF3);
+
   /// 主文字 · 深墨蓝(对所有浅色面 ≥ 13)。
   static const ink = Color(0xFF1E232E);
 
