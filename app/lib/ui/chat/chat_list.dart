@@ -180,12 +180,16 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
 
   /// EditableText's reveal request includes its caret padding. The centered
   /// viewport's getOffsetToReveal omits the anchor, so use the actual rectangle
-  /// in this viewport instead. Other reveal requests keep Flutter's behavior.
+  /// in this viewport instead — for a reply's question editor and for the
+  /// selectable text of an error or a tool result alike: selecting text asks
+  /// the same question, and the default answer moved the list by the anchor
+  /// (to its bottom from near the end). Other reveal requests keep Flutter's
+  /// behavior.
   bool _revealInlineEditor(RenderObject target, Rect? rect, Duration duration, Curve curve) {
     final focus = FocusManager.instance.primaryFocus?.context;
     if (focus == null || !focus.mounted || focus.findAncestorStateOfType<_ChatListState>() != this) return false;
     final editor = focus.findAncestorStateOfType<EditableTextState>();
-    if (editor == null || editor.widget.readOnly) return false;
+    if (editor == null) return false;
     RenderObject? ancestor = editor.renderEditable;
     while (ancestor != null && ancestor != target) {
       ancestor = ancestor.parent;
@@ -1155,7 +1159,9 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
       enabled: fresh != null,
       index: fresh ?? 0,
       rise: row is UserRow || row is PendingRow,
-      child: _rowWidget(row),
+      // Every row: an editor or a selectable text inside it reveals itself
+      // through this list, not through the centered viewport's arithmetic.
+      child: _EditorReveal(onShow: _revealInlineEditor, child: _rowWidget(row)),
     );
     return KeyedSubtree(
       key: ValueKey<String>(row.key),
@@ -1597,32 +1603,29 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
       ArtifactCardRow(:final group) => ArtifactCard(sessionId: widget.sessionId, group: group),
       CommandNoticeRow(:final notice) => CommandRow(notice: notice),
       ApprovalRow(:final request) => ApprovalCard(request: request, onRespond: _respond, onAllowAll: _allowAll),
-      QuestionRow(:final request) => _InlineEditorReveal(
-        onShow: _revealInlineEditor,
-        child: QuestionCard(request: request, onAnswer: _answer, onReject: _rejectQuestion),
-      ),
+      QuestionRow(:final request) => QuestionCard(request: request, onAnswer: _answer, onReject: _rejectQuestion),
     };
   }
 }
 
-/// Intercept only the focused question editor's original reveal request,
-/// before the centered scroll view can misclassify it as already visible.
-class _InlineEditorReveal extends SingleChildRenderObjectWidget {
-  const _InlineEditorReveal({required this.onShow, required super.child});
+/// Intercept a row editor's reveal request before the centered scroll view
+/// answers it with an offset short by the anchor.
+class _EditorReveal extends SingleChildRenderObjectWidget {
+  const _EditorReveal({required this.onShow, required super.child});
 
   final bool Function(RenderObject, Rect?, Duration, Curve) onShow;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderInlineEditorReveal(onShow);
+  RenderObject createRenderObject(BuildContext context) => _RenderEditorReveal(onShow);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderInlineEditorReveal renderObject) {
+  void updateRenderObject(BuildContext context, _RenderEditorReveal renderObject) {
     renderObject.onShow = onShow;
   }
 }
 
-class _RenderInlineEditorReveal extends RenderProxyBox {
-  _RenderInlineEditorReveal(this.onShow);
+class _RenderEditorReveal extends RenderProxyBox {
+  _RenderEditorReveal(this.onShow);
 
   bool Function(RenderObject, Rect?, Duration, Curve) onShow;
 
