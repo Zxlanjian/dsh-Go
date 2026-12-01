@@ -1726,7 +1726,30 @@ class L10nEn extends L10n {
 
   @override
   String get androidShellConfirmationNote =>
-      'Every command needs confirmation and may change system settings and files.';
+      'By default every command needs confirmation and may change system settings and files; change Command approval under Details to auto-allow this round or always trust.';
+
+  @override
+  String get androidShellApprovalMode => 'Command approval';
+
+  @override
+  String get androidShellApprovalAsk => 'Confirm every command';
+
+  @override
+  String get androidShellApprovalAskHint => 'Default. Each command asks for native confirmation before it runs.';
+
+  @override
+  String get androidShellApprovalTurn => 'Auto-allow this round';
+
+  @override
+  String get androidShellApprovalTurnHint =>
+      'Skip per-command confirmation for the current task; backend, actual UID and live checks still apply. A new window follows this setting again.';
+
+  @override
+  String get androidShellApprovalAlways => 'Always trust';
+
+  @override
+  String get androidShellApprovalAlwaysHint =>
+      'Never ask per command in any task; only the hard backend, actual UID, enable and lock checks remain.';
 
   @override
   String get androidShellMasterOff => 'Turn on Phone control on the previous page first.';
@@ -1736,7 +1759,7 @@ class L10nEn extends L10n {
 
   @override
   String get androidShellRiskBody =>
-      'Commands use the selected channel\'s actual UID and may change apps, system settings, and shared files. Screen app rules cannot fully protect against them. Every command still requires separate native confirmation. Only allow commands you understand and trust.';
+      'Commands use the selected channel\'s actual UID and may change apps, system settings, and shared files. Screen app rules cannot fully protect against them. By default every command still requires separate native confirmation. Only allow commands you understand and trust.';
 
   @override
   String get androidShellRiskAction => 'Allow Android Shell';
@@ -1760,6 +1783,16 @@ class L10nEn extends L10n {
   @override
   String get androidShellAdbHint =>
       'Connect to this phone\'s wireless debugging with the app\'s private ADB identity. Other devices are not contacted.';
+
+  @override
+  String get androidShellRoot => 'Root (su)';
+
+  @override
+  String get androidShellRootHint =>
+      'Run system commands as root (UID 0) through su; the device must be rooted (Magisk / KernelSU / APatch) and the root manager prompts on first connect.';
+
+  @override
+  String get androidShellRootConnected => 'Root connected';
 
   @override
   String get androidShellInstalled => 'Shizuku installed';
@@ -1865,6 +1898,10 @@ class L10nEn extends L10n {
 
   @override
   String get androidShellErrorAdbNotPaired => 'Pair this phone with wireless debugging, then connect ADB.';
+
+  @override
+  String get androidShellErrorRootStartFailed =>
+      'su failed to start: make sure the device is rooted and this app is allowed to use su.';
 
   @override
   String get androidShellErrorConnectFailed =>
@@ -12517,6 +12554,27 @@ class L10nEn extends L10n {
   String get liveIosBlockedText => 'Turn on Live Activities in Settings → DSH Go';
 
   @override
+  String get miIslandTitle => 'Xiaomi island style (HyperOS)';
+
+  @override
+  String get miIslandSubtitle =>
+      'Show run progress as a focus-notification island on Xiaomi HyperOS; other phones keep the normal progress notification';
+
+  @override
+  String get miIslandFooter =>
+      'Needs HyperOS 2 or later. When on, the Xiaomi island replaces the Live activity style above, so the same run shows once instead of two styles';
+
+  @override
+  String get miIslandNeedsShizuku => 'Install, start and authorize Shizuku before enabling the Xiaomi island.';
+
+  @override
+  String get miIslandAutoExpandTitle => 'Auto-expand new notifications';
+
+  @override
+  String get miIslandAutoExpandSubtitle =>
+      'Open the Xiaomi island card by itself when a new notification arrives; off keeps it collapsed until you pull it down';
+
+  @override
   String get localeTitle => 'Language';
 
   @override
@@ -15067,11 +15125,11 @@ class L10nEn extends L10n {
   String get phoneDirectChangeFailed => 'Could not change the launch method. Stop the local engine and try again.';
 
   @override
-  String get phoneTawcEngine => 'tawcroot fast launch';
+  String get phoneTawcEngine => 'tawcroot fast launch (user-space chroot emulation, PRoot alternative)';
 
   @override
   String get phoneTawcHint =>
-      'On by default; a change applies on the next start. Only one of this and direct launch can be on. Runs the local engine with tawcroot instead of compatible launch: it starts about three times faster, and package installs and apt get faster too. If it can’t start, the app goes back to compatible launch on its own. The first start after you turn it off first turns the hard links it made into ordinary files, which can take a little longer.';
+      'On by default, and the first start already uses it; later changes apply on the next start. Only one of this and direct launch can be on. Runs the local engine with tawcroot (a user-space chroot emulation via seccomp without root, a high-performance PRoot alternative) instead of PRoot compatible launch: it starts about three times faster, and package installs and apt get faster too. If it can’t start, the app goes back to compatible launch on its own. The first start after you turn it off first turns the hard links it made into ordinary files, which can take a little longer.';
 
   @override
   String get phoneTawcFailedHint =>
@@ -15090,6 +15148,34 @@ class L10nEn extends L10n {
   @override
   String get phoneTawcUnsupported =>
       'This start’s settings aren’t supported by tawcroot yet, compatible launch for now';
+
+  @override
+  String get phoneChrootEngine => 'Kernel chroot launch (experimental, needs Root)';
+
+  @override
+  String get phoneChrootHint =>
+      'Off by default; one of direct launch, tawcroot and this. Stop the engine before switching; it applies on the next start. Reuses the bundled Ubuntu and runs the local engine through a real chroot as this app’s own uid, without mounting shared phone storage yet. A failed start does not fall back to another mode on its own.';
+
+  @override
+  String get phoneChrootUnavailable => 'Kernel chroot launch isn’t available on this phone right now.';
+
+  @override
+  String get phoneChrootReasonNotBundled => 'This build doesn’t include kernel chroot support.';
+
+  @override
+  String get phoneChrootReasonServiceUnavailable =>
+      'Root service unavailable: start Shizuku/Sui in Root mode and authorize this app; an adb-launched uid 2000 doesn’t apply.';
+
+  @override
+  String get phoneChrootReasonPermissionRequired =>
+      'Not authorized for Root yet: grant this app Root in the Shizuku/Sui manager; no prompt pops up by itself, so grant it by hand.';
+
+  @override
+  String get phoneChrootReasonRootRequired =>
+      'Root required: start Root mode in Shizuku/Sui and authorize this app; an adb-launched uid 2000 doesn’t apply.';
+
+  @override
+  String get phoneLaunchChroot => 'Kernel chroot';
 
   @override
   String get phoneActualLaunchMode => 'Current launch';
@@ -22172,6 +22258,12 @@ class L10nEn extends L10n {
 
   @override
   String get speechCallCueHint => 'A soft chime when an answer is slow to start';
+
+  @override
+  String get speechCallShowHeaderButton => 'Show call button';
+
+  @override
+  String get speechCallShowHeaderButtonHint => 'Turn off to hide the voice call button in the chat header';
 
   @override
   String get speechLiveSection => 'Live captions';

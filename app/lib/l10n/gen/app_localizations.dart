@@ -3113,8 +3113,50 @@ abstract class L10n {
   /// No description provided for @androidShellConfirmationNote.
   ///
   /// In zh, this message translates to:
-  /// **'每条命令均需确认，可能修改系统和文件。'**
+  /// **'默认每条命令均需确认，可能修改系统和文件；可在下方「详情」里把授权方式改为「本轮自动允许」或「始终信任」。'**
   String get androidShellConfirmationNote;
+
+  /// No description provided for @androidShellApprovalMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'命令授权方式'**
+  String get androidShellApprovalMode;
+
+  /// No description provided for @androidShellApprovalAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'每条命令确认'**
+  String get androidShellApprovalAsk;
+
+  /// No description provided for @androidShellApprovalAskHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认。每条命令都在执行前请求一次原生确认。'**
+  String get androidShellApprovalAskHint;
+
+  /// No description provided for @androidShellApprovalTurn.
+  ///
+  /// In zh, this message translates to:
+  /// **'本轮自动允许'**
+  String get androidShellApprovalTurn;
+
+  /// No description provided for @androidShellApprovalTurnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'本轮任务内不再逐条确认；仍会校验后端、实际 UID 与本轮是否有效。新窗口按本设置重新生效。'**
+  String get androidShellApprovalTurnHint;
+
+  /// No description provided for @androidShellApprovalAlways.
+  ///
+  /// In zh, this message translates to:
+  /// **'始终信任'**
+  String get androidShellApprovalAlways;
+
+  /// No description provided for @androidShellApprovalAlwaysHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有任务都不再逐条确认，直接放行；仅保留后端、实际 UID、开关与锁屏等硬性校验。'**
+  String get androidShellApprovalAlwaysHint;
 
   /// No description provided for @androidShellMasterOff.
   ///
@@ -3131,7 +3173,7 @@ abstract class L10n {
   /// No description provided for @androidShellRiskBody.
   ///
   /// In zh, this message translates to:
-  /// **'命令使用所选通道的实际 UID，可能修改应用、系统设置和共享文件。它不受屏幕应用名单完整保护；每条命令仍会单独请求原生确认。只允许你理解并信任的命令。'**
+  /// **'命令使用所选通道的实际 UID，可能修改应用、系统设置和共享文件。它不受屏幕应用名单完整保护；默认每条命令仍会单独请求原生确认。只允许你理解并信任的命令。'**
   String get androidShellRiskBody;
 
   /// No description provided for @androidShellRiskAction.
@@ -3175,6 +3217,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'连接本机的无线调试，复用 App 的私有 ADB 身份；不会连接其他设备。'**
   String get androidShellAdbHint;
+
+  /// No description provided for @androidShellRoot.
+  ///
+  /// In zh, this message translates to:
+  /// **'Root 直通'**
+  String get androidShellRoot;
+
+  /// No description provided for @androidShellRootHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过 su 直接以 root（UID 0）执行系统命令，需要设备已 root（Magisk / KernelSU / APatch）；首次连接会由 root 管理器弹授权。'**
+  String get androidShellRootHint;
+
+  /// No description provided for @androidShellRootConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'Root 已连接'**
+  String get androidShellRootConnected;
 
   /// No description provided for @androidShellInstalled.
   ///
@@ -3367,6 +3427,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'请先完成本机无线调试配对，再连接 ADB。'**
   String get androidShellErrorAdbNotPaired;
+
+  /// No description provided for @androidShellErrorRootStartFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'su 启动失败：请确认设备已 root 并允许本应用使用 su。'**
+  String get androidShellErrorRootStartFailed;
 
   /// No description provided for @androidShellErrorConnectFailed.
   ///
@@ -21966,6 +22032,42 @@ abstract class L10n {
   /// **'在「设置」→「DSH Go」里打开「实时活动」'**
   String get liveIosBlockedText;
 
+  /// No description provided for @miIslandTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'小米岛样式（HyperOS）'**
+  String get miIslandTitle;
+
+  /// No description provided for @miIslandSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在小米 HyperOS 上用焦点通知岛显示运行进度；其它机型仍显示普通进度通知'**
+  String get miIslandSubtitle;
+
+  /// No description provided for @miIslandFooter.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要 HyperOS 2 起。开启后由小米岛替代上面的「实时活动」样式，同一条进度只显示小米岛，不再重复出现两种样式'**
+  String get miIslandFooter;
+
+  /// No description provided for @miIslandNeedsShizuku.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启小米岛需要先安装、启动并授权 Shizuku。'**
+  String get miIslandNeedsShizuku;
+
+  /// No description provided for @miIslandAutoExpandTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'新通知自动展开'**
+  String get miIslandAutoExpandTitle;
+
+  /// No description provided for @miIslandAutoExpandSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'新通知到达时自动展开小米岛卡片；关闭时保持收起，下拉查看'**
+  String get miIslandAutoExpandSubtitle;
+
   /// No description provided for @localeTitle.
   ///
   /// In zh, this message translates to:
@@ -26577,13 +26679,13 @@ abstract class L10n {
   /// No description provided for @phoneTawcEngine.
   ///
   /// In zh, this message translates to:
-  /// **'tawcroot 加速启动'**
+  /// **'tawcroot 加速启动（无 root 用户空间模拟 chroot，PRoot 替代）'**
   String get phoneTawcEngine;
 
   /// No description provided for @phoneTawcHint.
   ///
   /// In zh, this message translates to:
-  /// **'默认开启，改动下次启动生效，和「直接启动」二选一。用 tawcroot 代替兼容启动运行本机引擎：启动快约三倍，装包、apt 也更快。启动不成功会自动改回兼容启动。关掉后的第一次启动会先把它留下的硬链接整理成普通文件，可能要多等一会。'**
+  /// **'默认开启，首次启动即生效，和「直接启动」二选一。默认用 tawcroot（无 root 下用 seccomp 在用户空间模拟 chroot，PRoot 的高性能替代）代替 PRoot 兼容启动运行本机引擎：启动快约三倍，装包、apt 也更快。启动不成功会自动改回兼容启动。关掉后的第一次启动会先把它留下的硬链接整理成普通文件，可能要多等一会。'**
   String get phoneTawcHint;
 
   /// No description provided for @phoneTawcFailedHint.
@@ -26615,6 +26717,54 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'这次的启动参数 tawcroot 还不支持，暂用兼容启动'**
   String get phoneTawcUnsupported;
+
+  /// No description provided for @phoneChrootEngine.
+  ///
+  /// In zh, this message translates to:
+  /// **'内核 chroot 启动（实验，需 Root）'**
+  String get phoneChrootEngine;
+
+  /// No description provided for @phoneChrootHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认关闭，和直接启动、tawcroot 三选一；停止引擎后切换，下次启动生效。复用已有的 Ubuntu，用真实 chroot 运行本机引擎，引擎以本 App 身份运行，暂不挂载手机共享存储。启动失败不会自动改用其他方式。'**
+  String get phoneChrootHint;
+
+  /// No description provided for @phoneChrootUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台手机暂时用不了内核 chroot 启动。'**
+  String get phoneChrootUnavailable;
+
+  /// No description provided for @phoneChrootReasonNotBundled.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个版本没有内置内核 chroot 支持。'**
+  String get phoneChrootReasonNotBundled;
+
+  /// No description provided for @phoneChrootReasonServiceUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'Root 服务不可用：请在 Shizuku/Sui 里以 Root 模式启动并授权本 App；用 ADB 启动的 uid 2000 不适用。'**
+  String get phoneChrootReasonServiceUnavailable;
+
+  /// No description provided for @phoneChrootReasonPermissionRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有 Root 授权：请在 Shizuku/Sui 管理器里给本 App 授权；不会自动弹窗，需要手动授权。'**
+  String get phoneChrootReasonPermissionRequired;
+
+  /// No description provided for @phoneChrootReasonRootRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要 Root：请在 Shizuku/Sui 里启动 Root 模式并授权本 App；用 ADB 启动的 uid 2000 不适用。'**
+  String get phoneChrootReasonRootRequired;
+
+  /// No description provided for @phoneLaunchChroot.
+  ///
+  /// In zh, this message translates to:
+  /// **'内核 chroot'**
+  String get phoneLaunchChroot;
 
   /// No description provided for @phoneActualLaunchMode.
   ///
@@ -38531,6 +38681,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'回答一时没出声时，轻响一声表示还在想'**
   String get speechCallCueHint;
+
+  /// No description provided for @speechCallShowHeaderButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示通话按钮'**
+  String get speechCallShowHeaderButton;
+
+  /// No description provided for @speechCallShowHeaderButtonHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后，聊天页右上角不再显示语音通话按钮'**
+  String get speechCallShowHeaderButtonHint;
 
   /// No description provided for @speechLiveSection.
   ///

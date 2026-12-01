@@ -1644,7 +1644,28 @@ class L10nZh extends L10n {
       '独立开关，不随不打扰模式或屏幕免确认开启；只增加 Android 命令通道，不影响 Ubuntu 里的 bash / run_code 等工具，两者可同时使用。';
 
   @override
-  String get androidShellConfirmationNote => '每条命令均需确认，可能修改系统和文件。';
+  String get androidShellConfirmationNote => '默认每条命令均需确认，可能修改系统和文件；可在下方「详情」里把授权方式改为「本轮自动允许」或「始终信任」。';
+
+  @override
+  String get androidShellApprovalMode => '命令授权方式';
+
+  @override
+  String get androidShellApprovalAsk => '每条命令确认';
+
+  @override
+  String get androidShellApprovalAskHint => '默认。每条命令都在执行前请求一次原生确认。';
+
+  @override
+  String get androidShellApprovalTurn => '本轮自动允许';
+
+  @override
+  String get androidShellApprovalTurnHint => '本轮任务内不再逐条确认；仍会校验后端、实际 UID 与本轮是否有效。新窗口按本设置重新生效。';
+
+  @override
+  String get androidShellApprovalAlways => '始终信任';
+
+  @override
+  String get androidShellApprovalAlwaysHint => '所有任务都不再逐条确认，直接放行；仅保留后端、实际 UID、开关与锁屏等硬性校验。';
 
   @override
   String get androidShellMasterOff => '先在上一页打开「手机操控」。';
@@ -1653,7 +1674,7 @@ class L10nZh extends L10n {
   String get androidShellRiskTitle => '允许执行 Android 系统命令？';
 
   @override
-  String get androidShellRiskBody => '命令使用所选通道的实际 UID，可能修改应用、系统设置和共享文件。它不受屏幕应用名单完整保护；每条命令仍会单独请求原生确认。只允许你理解并信任的命令。';
+  String get androidShellRiskBody => '命令使用所选通道的实际 UID，可能修改应用、系统设置和共享文件。它不受屏幕应用名单完整保护；默认每条命令仍会单独请求原生确认。只允许你理解并信任的命令。';
 
   @override
   String get androidShellRiskAction => '允许 Android Shell';
@@ -1675,6 +1696,16 @@ class L10nZh extends L10n {
 
   @override
   String get androidShellAdbHint => '连接本机的无线调试，复用 App 的私有 ADB 身份；不会连接其他设备。';
+
+  @override
+  String get androidShellRoot => 'Root 直通';
+
+  @override
+  String get androidShellRootHint =>
+      '通过 su 直接以 root（UID 0）执行系统命令，需要设备已 root（Magisk / KernelSU / APatch）；首次连接会由 root 管理器弹授权。';
+
+  @override
+  String get androidShellRootConnected => 'Root 已连接';
 
   @override
   String get androidShellInstalled => 'Shizuku 已安装';
@@ -1775,6 +1806,9 @@ class L10nZh extends L10n {
 
   @override
   String get androidShellErrorAdbNotPaired => '请先完成本机无线调试配对，再连接 ADB。';
+
+  @override
+  String get androidShellErrorRootStartFailed => 'su 启动失败：请确认设备已 root 并允许本应用使用 su。';
 
   @override
   String get androidShellErrorConnectFailed => '连接未成功。请检查所选通道和当前无线调试连接端口，再重试。';
@@ -11821,6 +11855,24 @@ class L10nZh extends L10n {
   String get liveIosBlockedText => '在「设置」→「DSH Go」里打开「实时活动」';
 
   @override
+  String get miIslandTitle => '小米岛样式（HyperOS）';
+
+  @override
+  String get miIslandSubtitle => '在小米 HyperOS 上用焦点通知岛显示运行进度；其它机型仍显示普通进度通知';
+
+  @override
+  String get miIslandFooter => '需要 HyperOS 2 起。开启后由小米岛替代上面的「实时活动」样式，同一条进度只显示小米岛，不再重复出现两种样式';
+
+  @override
+  String get miIslandNeedsShizuku => '开启小米岛需要先安装、启动并授权 Shizuku。';
+
+  @override
+  String get miIslandAutoExpandTitle => '新通知自动展开';
+
+  @override
+  String get miIslandAutoExpandSubtitle => '新通知到达时自动展开小米岛卡片；关闭时保持收起，下拉查看';
+
+  @override
   String get localeTitle => '语言';
 
   @override
@@ -14268,11 +14320,11 @@ class L10nZh extends L10n {
   String get phoneDirectChangeFailed => '未能切换启动方式，请停止本机引擎后重试。';
 
   @override
-  String get phoneTawcEngine => 'tawcroot 加速启动';
+  String get phoneTawcEngine => 'tawcroot 加速启动（无 root 用户空间模拟 chroot，PRoot 替代）';
 
   @override
   String get phoneTawcHint =>
-      '默认开启，改动下次启动生效，和「直接启动」二选一。用 tawcroot 代替兼容启动运行本机引擎：启动快约三倍，装包、apt 也更快。启动不成功会自动改回兼容启动。关掉后的第一次启动会先把它留下的硬链接整理成普通文件，可能要多等一会。';
+      '默认开启，首次启动即生效，和「直接启动」二选一。默认用 tawcroot（无 root 下用 seccomp 在用户空间模拟 chroot，PRoot 的高性能替代）代替 PRoot 兼容启动运行本机引擎：启动快约三倍，装包、apt 也更快。启动不成功会自动改回兼容启动。关掉后的第一次启动会先把它留下的硬链接整理成普通文件，可能要多等一会。';
 
   @override
   String get phoneTawcFailedHint => '这台手机上 tawcroot 没有启动成功，已改用兼容启动。停止引擎后打开可再试一次。';
@@ -14288,6 +14340,32 @@ class L10nZh extends L10n {
 
   @override
   String get phoneTawcUnsupported => '这次的启动参数 tawcroot 还不支持，暂用兼容启动';
+
+  @override
+  String get phoneChrootEngine => '内核 chroot 启动（实验，需 Root）';
+
+  @override
+  String get phoneChrootHint =>
+      '默认关闭，和直接启动、tawcroot 三选一；停止引擎后切换，下次启动生效。复用已有的 Ubuntu，用真实 chroot 运行本机引擎，引擎以本 App 身份运行，暂不挂载手机共享存储。启动失败不会自动改用其他方式。';
+
+  @override
+  String get phoneChrootUnavailable => '这台手机暂时用不了内核 chroot 启动。';
+
+  @override
+  String get phoneChrootReasonNotBundled => '这个版本没有内置内核 chroot 支持。';
+
+  @override
+  String get phoneChrootReasonServiceUnavailable =>
+      'Root 服务不可用：请在 Shizuku/Sui 里以 Root 模式启动并授权本 App；用 ADB 启动的 uid 2000 不适用。';
+
+  @override
+  String get phoneChrootReasonPermissionRequired => '还没有 Root 授权：请在 Shizuku/Sui 管理器里给本 App 授权；不会自动弹窗，需要手动授权。';
+
+  @override
+  String get phoneChrootReasonRootRequired => '需要 Root：请在 Shizuku/Sui 里启动 Root 模式并授权本 App；用 ADB 启动的 uid 2000 不适用。';
+
+  @override
+  String get phoneLaunchChroot => '内核 chroot';
 
   @override
   String get phoneActualLaunchMode => '当前运行方式';
@@ -20966,6 +21044,12 @@ class L10nZh extends L10n {
 
   @override
   String get speechCallCueHint => '回答一时没出声时，轻响一声表示还在想';
+
+  @override
+  String get speechCallShowHeaderButton => '显示通话按钮';
+
+  @override
+  String get speechCallShowHeaderButtonHint => '关闭后，聊天页右上角不再显示语音通话按钮';
 
   @override
   String get speechLiveSection => '实时字幕';
