@@ -14,6 +14,7 @@ import 'package:dsh_app/usage/usage_ledger.dart';
 import 'package:dsh_app/usage/usage_net.dart';
 import 'package:dsh_app/usage/usage_stats.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -532,5 +533,45 @@ void main() {
     now = DateTime(2026, 10, 29, 9);
     await c.usage.foreground();
     expect(http.requests, isEmpty);
+  });
+
+  test('usageInFront: only a resumed app, or one the platform has not reported yet', () {
+    expect(usageInFront(null), isTrue, reason: 'a cold start is in front');
+    expect(usageInFront(AppLifecycleState.resumed), isTrue);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.detached,
+    ]) {
+      expect(usageInFront(state), isFalse, reason: '$state');
+    }
+  });
+
+  test('a partial report stays in memory; the whole one writes it', () async {
+    final c = await start(platform: 'android');
+    final before = (await stored())[UsageStatsController.v4LedgerKey] as String;
+    c.usage.chatLogUsage({'outputTokens': 30}, partial: true, local: false);
+    await settle();
+    expect(
+      (await stored())[UsageStatsController.v4LedgerKey],
+      before,
+      reason: 'an attempt still streaming does not encode and rewrite the whole ledger',
+    );
+    c.usage.chatLogUsage({'outputTokens': 30}, local: false);
+    await settle();
+    final saved = (await stored())[UsageStatsController.v4LedgerKey] as String;
+    expect(saved, isNot(before));
+    final day =
+        ((jsonDecode(saved) as Map<String, dynamic>)['days'] as Map<String, dynamic>).values.single
+            as Map<String, dynamic>;
+    final counts = (day['counts'] as List).cast<int>();
+    final values = (day['values'] as List).cast<int>();
+    // The attempt's output (values[9], the partial pair) and the finished reply's
+    // (values[1]): both are in the day, so holding the write back loses nothing.
+    expect(counts[8], 1);
+    expect(values[9], 30);
+    expect(counts[6], 1);
+    expect(values[1], 30);
   });
 }

@@ -212,7 +212,8 @@ void main() {
       ]);
       WhaleTailState whale() => tester.state(find.byType(WhaleTail));
 
-      // No tokens (a long tool call): a slow swim, not a still frame.
+      // No tokens (a long tool call): a slow swim, not a still frame. 0.5× of the 30 ms
+      // sprite is a frame every 60 ms.
       final start = whale().frame;
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -221,10 +222,12 @@ void main() {
       expect(whale().frame, isNot(start), reason: 'still swimming');
       expect(whale().rate, moreOrLessEquals(0.5, epsilon: 0.01));
 
-      // Faster: the speed eases up instead of jumping.
+      // Faster: the speed eases up instead of jumping — one frame of the old cadence is
+      // enough to see it moving. (A pump rebuilds first, so the tick that follows already
+      // reads the new level.)
       set(() => level = 2);
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
       expect(whale().rate, inExclusiveRange(0.5, 0.6));
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -243,18 +246,84 @@ void main() {
       }
       expect(whale().shownForm, 2);
       expect(whale().rate, moreOrLessEquals(0.3, epsilon: 0.01));
-      expect(tester.binding.hasScheduledFrame, isTrue, reason: 'ticking');
+      final before = whale().frame;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(whale().frame, isNot(before), reason: 'still painting');
     });
 
-    testWidgets('still: the still frame, no ticker', (tester) async {
+    testWidgets('it repaints at the sprite\'s cadence, not on every vsync', (tester) async {
+      await pumpSheet(tester, [const WhaleTail(level: 4, color: deepSeekBlue)]);
+      final whale = tester.state<WhaleTailState>(find.byType(WhaleTail));
+      final before = whale.repaints;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16)); // a second of 60 Hz vsyncs
+      }
+      // Level 4 is a 20 ms sprite, floored at 30 fps: about 30 frames a second, not 60.
+      expect(whale.repaints - before, inInclusiveRange(20, 31));
+      expect(whale.swimming, isTrue);
+    });
+
+    testWidgets('away from the app it stops painting, and coming back resumes', (tester) async {
+      await pumpSheet(tester, [const WhaleTail(level: 3, color: deepSeekBlue)]);
+      final whale = tester.state<WhaleTailState>(find.byType(WhaleTail));
+      expect(whale.swimming, isTrue);
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(whale.swimming, isFalse, reason: 'no timer left running behind the app');
+      final away = whale.repaints;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(whale.repaints, away, reason: 'nothing painted while it was out of sight');
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(whale.swimming, isTrue);
+    });
+
+    testWidgets('covered by another page (TickerMode off) it stops too', (tester) async {
+      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = const Size(780, 400);
+      addTearDown(tester.view.reset);
+      final onTop = ValueNotifier<bool>(true);
+      addTearDown(onTop.dispose);
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: onTop,
+              builder: (context, on, _) => TickerMode(
+                enabled: on,
+                child: const Center(child: WhaleTail(level: 4, color: deepSeekBlue)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpFrames(tester, 2);
+      final whale = tester.state<WhaleTailState>(find.byType(WhaleTail));
+      expect(whale.swimming, isTrue);
+      onTop.value = false; // a route pushed on top of the chat
+      await tester.pump();
+      expect(whale.swimming, isFalse);
+      onTop.value = true;
+      await tester.pump();
+      expect(whale.swimming, isTrue);
+    });
+
+    testWidgets('still: the still frame, no timer', (tester) async {
       await pumpSheet(tester, [const WhaleTail(still: true, color: deepSeekBlue)]);
       await tester.pump(const Duration(milliseconds: 100));
       final whale = tester.state<WhaleTailState>(find.byType(WhaleTail));
       expect(whale.shownForm, 1);
+      expect(whale.swimming, isFalse);
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
 
-    testWidgets('reduced motion: the still frame, no ticker', (tester) async {
+    testWidgets('reduced motion: the still frame, no timer', (tester) async {
       tester.view.devicePixelRatio = 2;
       tester.view.physicalSize = const Size(780, 400);
       addTearDown(tester.view.reset);
@@ -267,6 +336,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       final whale = tester.state<WhaleTailState>(find.byType(WhaleTail));
       expect(whale.shownForm, 1);
+      expect(whale.swimming, isFalse);
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
 

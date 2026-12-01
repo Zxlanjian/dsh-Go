@@ -113,26 +113,56 @@ void main() {
   group('on Android', () {
     setUp(() => RefreshRateService.operatingSystem = 'android');
 
-    testWidgets('any frame is activity, and its traffic is one edge each way', (tester) async {
+    testWidgets('animation frames are motion, and its traffic is one edge each way', (tester) async {
       final calls = record();
       final service = RefreshRateService.instance;
       service.start();
-      frames(1, blink);
+      frames(RefreshRateService.motionFrames, cadence);
       await tester.pump();
       expect(calls, ['setRefreshRateMode auto', 'setFrameActive true']);
       await tester.pump(RefreshRateService.idleAfter);
       expect(calls, ['setRefreshRateMode auto', 'setFrameActive true', 'setFrameActive false']);
     });
 
-    testWidgets('a blinking cursor still holds it up, as it always did', (tester) async {
+    for (final gap in [const Duration(milliseconds: 8), const Duration(milliseconds: 16)]) {
+      testWidgets('frames ${gap.inMilliseconds} ms apart — 120 and 60 Hz — are motion', (tester) async {
+        final calls = record();
+        RefreshRateService.instance.start();
+        frames(RefreshRateService.motionFrames - 1, gap);
+        await tester.pump();
+        expect(calls, ['setRefreshRateMode auto'], reason: 'a couple of frames is not motion yet');
+        frames(1, gap, from: gap * (RefreshRateService.motionFrames - 1));
+        await tester.pump();
+        expect(calls, ['setRefreshRateMode auto', 'setFrameActive true']);
+        await tester.pump(RefreshRateService.idleAfter);
+      });
+    }
+
+    testWidgets('a turn streaming at 32 ms, and a blinking cursor, leave it alone', (tester) async {
+      final calls = record();
+      RefreshRateService.instance.start();
+      var at = Duration.zero;
+      for (var i = 0; i < 60; i++) {
+        at = frames(1, const Duration(milliseconds: 32), from: at);
+        await tester.pump(const Duration(milliseconds: 32));
+      }
+      at = frames(1, blink, from: at);
+      await tester.pump(blink);
+      expect(calls, ['setRefreshRateMode auto']);
+    });
+
+    testWidgets('a scroll over streaming output still asks', (tester) async {
       final calls = record();
       RefreshRateService.instance.start();
       var at = Duration.zero;
       for (var i = 0; i < 10; i++) {
-        at = frames(1, blink, from: at);
-        await tester.pump(blink);
+        at = frames(1, const Duration(milliseconds: 32), from: at);
+        await tester.pump(const Duration(milliseconds: 32));
       }
-      expect(calls, ['setRefreshRateMode auto', 'setFrameActive true']);
+      expect(calls, ['setRefreshRateMode auto']);
+      frames(RefreshRateService.motionFrames, cadence, from: at);
+      await tester.pump();
+      expect(calls.last, 'setFrameActive true');
       await tester.pump(RefreshRateService.idleAfter);
       expect(calls.last, 'setFrameActive false');
     });

@@ -78,6 +78,11 @@ final usageResumesProvider = Provider<VoidCallback Function(VoidCallback onResum
 bool phoneTaskStarted(PhoneTaskStatus before, PhoneTaskStatus now) =>
     now.active && (!before.active || (now.id != null && now.id != before.id));
 
+/// The app is in front, or the platform hasn't said yet: what a periodic job needs to
+/// be worth its wakeup. Coming back to the front syncs on its own (see
+/// [UsageStatsController.foreground]).
+bool usageInFront(AppLifecycleState? state) => state == null || state == AppLifecycleState.resumed;
+
 /// The on-device engine's launch while it runs (`direct`, `proot`).
 String? _engineMode(LocalRuntimeState s) =>
     s.status.phase == RuntimePhase.running ? s.status.currentExecutionMode : null;
@@ -209,10 +214,11 @@ class UsageStatsController extends Notifier<UsageStatsState> {
         if (client != null && observesChatLogUsage) unawaited(_syncEngineUsage(client, true));
       });
       _usageTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (observesChatLogUsage) {
-          final client = ref.read(localConnectionProvider).value?.client;
-          if (client != null) unawaited(_syncEngineUsage(client, true));
-        }
+        // The bridge keeps counting in the background; coming back to the front syncs
+        // through [foreground], so out of front this poll would only wake the phone up.
+        if (!usageInFront(WidgetsBinding.instance.lifecycleState) || !observesChatLogUsage) return;
+        final client = ref.read(localConnectionProvider).value?.client;
+        if (client != null) unawaited(_syncEngineUsage(client, true));
       });
       ref.onDispose(() => _usageTimer?.cancel());
       void Function(UsageOutcome, {UsageOperation? actual})? download;
@@ -337,6 +343,10 @@ class UsageStatsController extends Notifier<UsageStatsState> {
     final now = _now();
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _v4.foreground(now);
     _v4.token(now, source, rawUsage, partial: partial);
+    // A partial report is one attempt of a reply that is still going: the ledger changes in
+    // memory and is written when the whole one lands, or at the next foreground or send.
+    // Encoding and committing the whole ledger per attempt is the cost that isn't worth it.
+    if (partial) return;
     unawaited(_saveV4());
   }
 
@@ -437,7 +447,7 @@ class UsageStatsController extends Notifier<UsageStatsState> {
       return;
     }
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (lifecycle == null || lifecycle == AppLifecycleState.resumed) _v4.foreground(_now());
+    if (usageInFront(lifecycle)) _v4.foreground(_now());
     if (full) {
       final client = ref.read(localConnectionProvider).value?.client;
       if (client != null) await _syncEngineUsage(client, true);
