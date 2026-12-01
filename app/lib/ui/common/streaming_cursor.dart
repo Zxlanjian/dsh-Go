@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // See THIRD_PARTY_NOTICES.md.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
@@ -10,7 +12,7 @@ import '../theme/motion.dart';
 ///
 /// 作为 `WidgetSpan`(`PlaceholderAlignment.middle`)嵌进正文末尾:跟着换行走,
 /// 不破坏 `SelectableText` 的可选中性;固定宽度不随字体度量抖动;
-/// 透明度 1.0 ↔ 0.25,周期 1s,比硬闪柔和,不和 token 刷新节奏打架。
+/// 透明度 1.0 ↔ 0.25 每 500ms 换一次:一秒两帧,不逐 vsync 出帧,刷新率能降下来。
 class StreamingCursor extends StatefulWidget {
   const StreamingCursor({super.key, this.color, this.width = 2.5, this.height = 18});
 
@@ -26,30 +28,28 @@ class StreamingCursor extends StatefulWidget {
 }
 
 class _StreamingCursorState extends State<StreamingCursor> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  );
-
-  late final Animation<double> _opacity = _controller.drive(
-    Tween(begin: 1.0, end: 0.25).chain(CurveTween(curve: AppMotion.std)),
-  );
+  /// 只当透明度的值用,从不 forward/repeat:没有 ticker 在跑。
+  late final AnimationController _opacity = AnimationController(vsync: this, value: 1);
+  Timer? _blink;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (AppMotion.reduced(context)) {
-      _controller
-        ..stop()
-        ..value = 0;
-    } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
+      _blink?.cancel();
+      _blink = null;
+      _opacity.value = 1;
+    } else {
+      _blink ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+        _opacity.value = _opacity.value == 1 ? 0.25 : 1;
+      });
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _blink?.cancel();
+    _opacity.dispose();
     super.dispose();
   }
 
