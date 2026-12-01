@@ -404,6 +404,73 @@
       }
     }
   },
+  "activityUsageSessionStats": "会话统计",
+  "activityUsageTurnsSteps": "共 {turns} 轮 {steps} 步",
+  "@activityUsageTurnsSteps": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "steps": {
+        "type": "int"
+      }
+    }
+  },
+  "activityUsageModelTime": "模型用时",
+  "activityUsageToolTime": "工具调用用时",
+  "activityUsageTtft": "首 token 平均（TTFT）",
+  "activityUsageSpeed": "输出速度（TPS）",
+  "activityUsageUncachedInput": "未命中 {tokens}",
+  "@activityUsageUncachedInput": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "activityUsageCacheReadTokens": "读取缓存 {tokens}",
+  "@activityUsageCacheReadTokens": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "activityUsageTpsValue": "{value} tok/s",
+  "@activityUsageTpsValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "activityUsageCompact": "压缩上下文",
+  "activityUsageCompacting": "正在压缩…",
+  "activityUsageCompactBusy": "回答进行中，结束后可压缩",
+  "activityUsageSubagents": "子智能体（{count} 次）",
+  "@activityUsageSubagents": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activityUsageSubagentHit": "命中 {percent}",
+  "@activityUsageSubagentHit": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "activityUsageTokens": "{tokens} tok",
+  "@activityUsageTokens": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
   "activitySummaryCommands": "执行 {count} 条命令",
   "@activitySummaryCommands": {
     "placeholders": {

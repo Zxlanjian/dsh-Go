@@ -168,6 +168,9 @@ void main() {
       expect(usage.systemTokens, 1467);
       expect(usage.toolsTokens, 5157);
       expect(usage.turns, 1);
+      expect(usage.steps, 1);
+      expect(usage.firstToken, const Duration(milliseconds: 1311));
+      expect(usage.tokensPerSecond, closeTo(2 / 0.003, 1e-6));
       expect(formatPercent(usage.contextFraction!), '1%');
     });
 

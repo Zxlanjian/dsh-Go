@@ -8,13 +8,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/chat_state.dart';
+import '../../state/run_pulse.dart';
 import '../../state/usage_state.dart';
 import '../../state/subscriptions_state.dart';
 import '../../state/providers_state.dart';
 import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
+import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'balance_widgets.dart';
+import 'run_info.dart' show formatSpan, speedFigure;
 
 /// `999` / `1K` / `43K` / `500K` / `1.05M` / `100M`: K is a thousand and M a
 /// million in every UI language (no 万/亿), the same units model context
@@ -189,7 +193,15 @@ class UsageSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetTitleBar(l10n.activityUsage),
-            SessionUsageSections(usage: usage, pricing: pricing, speed: speed, sheet: true, margin: _margin),
+            SessionUsageSections(
+              usage: usage,
+              pricing: pricing,
+              speed: speed,
+              sheet: true,
+              margin: _margin,
+              sessionId: sessionId,
+            ),
+            _SubagentUsageSection(sessionId: sessionId, margin: _margin),
             const SizedBox(height: 16),
             if (subscription == null)
               BalanceCard(title: l10n.activityUsageBalance, margin: _margin)
@@ -339,6 +351,10 @@ class _SubscriptionQuota extends ConsumerWidget {
 /// 页面里(默认)沿用 [SheetGroup] 自带的组标题,与页面上其他分组一致;
 /// 弹层里传 [margin](20)和 `sheet: true`,组标题换成弹层的小而淡的
 /// [SheetSectionLabel],块与块之间 16。
+///
+/// [detail] 为真时(对话详情的「上下文」tab,即左滑面板)只画上下文块:
+/// 那边的逐轮明细与本会话的子智能体用量已经说明了花费,和弹层再画一份
+/// token 明细、会话统计就重复了。同一指标只在一处出现。
 class SessionUsageSections extends StatelessWidget {
   const SessionUsageSections({
     super.key,
@@ -347,6 +363,8 @@ class SessionUsageSections extends StatelessWidget {
     this.speed,
     this.sheet = false,
     this.margin = const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    this.sessionId,
+    this.detail = false,
   });
 
   final SessionUsage usage;
@@ -357,18 +375,29 @@ class SessionUsageSections extends StatelessWidget {
   final bool sheet;
   final EdgeInsets margin;
 
+  /// 有会话时可从上下文区一键压缩(发 `/compact`);测试里省略就不画按钮。
+  final String? sessionId;
+
+  /// 只画上下文块(对话详情页用),见类注释。
+  final bool detail;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final sections = [
-      (l10n.activityUsageContext, _ContextSection(usage: usage)),
-      (l10n.activityUsageChat, _TokenSection(usage: usage, pricing: pricing, speed: speed)),
+      (l10n.activityUsageContext, _ContextSection(usage: usage, sessionId: sessionId), true),
+      (l10n.activityUsageChat, _TokenSection(usage: usage, pricing: pricing), !detail),
+      (l10n.activityUsageSessionStats, _StatsSection(usage: usage, speed: speed), !detail),
+    ];
+    final shown = [
+      for (final (title, body, visible) in sections)
+        if (visible) (title, body),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, (title, body)) in sections.indexed)
+        for (final (i, (title, body)) in shown.indexed)
           if (sheet) ...[
             if (i > 0) const SizedBox(height: 16),
             SheetSectionLabel(title, inset: margin.left),
@@ -418,9 +447,10 @@ class UsageFigure extends StatelessWidget {
 }
 
 class _ContextSection extends StatelessWidget {
-  const _ContextSection({required this.usage});
+  const _ContextSection({required this.usage, this.sessionId});
 
   final SessionUsage usage;
+  final String? sessionId;
 
   @override
   Widget build(BuildContext context) {
@@ -441,53 +471,59 @@ class _ContextSection extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: fraction == null || window == null
-          ? Text(l10n.activityUsageWaiting, style: theme.textTheme.bodyMedium?.copyWith(color: dsh.textTertiary))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (fraction == null || window == null)
+            Text(l10n.activityUsageWaiting, style: theme.textTheme.bodyMedium?.copyWith(color: dsh.textTertiary))
+          else ...[
+            Text(
+              usage.projectedTokens != null ? l10n.activityUsageProjected : l10n.activityUsageLastRequest,
+              style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
+                UsageFigure(
+                  formatPercent(fraction),
+                  style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w500, height: 1.2),
+                  color: fraction >= 0.6 ? contextTone(context, fraction) : colors.onSurface,
+                ),
+                const Spacer(),
                 Text(
-                  usage.projectedTokens != null ? l10n.activityUsageProjected : l10n.activityUsageLastRequest,
-                  style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+                  '${formatTokens(tokens ?? 0)} / '
+                  '${formatTokens(window)}',
+                  style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: colors.onSurfaceVariant)),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    UsageFigure(
-                      formatPercent(fraction),
-                      style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w500, height: 1.2),
-                      color: fraction >= 0.6 ? contextTone(context, fraction) : colors.onSurface,
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${formatTokens(tokens ?? 0)} / '
-                      '${formatTokens(window)}',
-                      style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: colors.onSurfaceVariant)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                UsageBar(fraction: fraction, color: contextTone(context, fraction)),
-                if (breakdown.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    breakdown.join(' · '),
-                    style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.activityUsageBreakdownEstimate,
-                    style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
-                  ),
-                ],
-                if (fraction > 0.85) ...[
-                  const SizedBox(height: 6),
-                  Text(l10n.activityUsageContextFull, style: theme.textTheme.bodySmall?.copyWith(color: dsh.warning)),
-                ],
               ],
             ),
+            const SizedBox(height: 10),
+            UsageBar(fraction: fraction, color: contextTone(context, fraction)),
+            if (breakdown.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                breakdown.join(' · '),
+                style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.activityUsageBreakdownEstimate,
+                style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+              ),
+            ],
+            if (fraction > 0.85) ...[
+              const SizedBox(height: 6),
+              Text(l10n.activityUsageContextFull, style: theme.textTheme.bodySmall?.copyWith(color: dsh.warning)),
+            ],
+          ],
+          if (sessionId case final id?) ...[
+            const SizedBox(height: 10),
+            CompactContextButton(sessionId: id),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -523,11 +559,10 @@ class UsageBar extends StatelessWidget {
 }
 
 class _TokenSection extends StatelessWidget {
-  const _TokenSection({required this.usage, this.pricing, this.speed});
+  const _TokenSection({required this.usage, this.pricing});
 
   final SessionUsage usage;
   final TokenPricing? pricing;
-  final String? speed;
 
   @override
   Widget build(BuildContext context) {
@@ -536,9 +571,14 @@ class _TokenSection extends StatelessWidget {
     final dsh = DshColors.of(context);
     final hit = usage.cacheHitRate;
     final pricing = this.pricing;
-    final notes = [
-      if (usage.turns case final turns? when turns > 0) l10n.activityUsageTurns(turns),
+    // The three big figures are totals; the line under them splits the input
+    // the way DSH bills it (uncached / cache read / cache write).
+    final split = [
+      if (usage.uncachedInput > 0) l10n.activityUsageUncachedInput(formatTokens(usage.uncachedInput)),
+      if (usage.cacheRead > 0) l10n.activityUsageCacheReadTokens(formatTokens(usage.cacheRead)),
       if (usage.cacheWrite > 0) l10n.activityUsageCacheWriteTokens(formatTokens(usage.cacheWrite)),
+    ];
+    final notes = [
       if (pricing != null)
         l10n.activityUsageEstimatedCost(
           pricing.currency == 'USD' ? r'$' : '¥',
@@ -563,16 +603,134 @@ class _TokenSection extends StatelessWidget {
               Expanded(
                 child: _Stat(label: l10n.activityCacheHit, value: hit == null ? '—' : formatPercent(hit)),
               ),
-              if (speed case final speed?)
-                Expanded(
-                  child: _Stat(label: l10n.hubSessionTokenSpeed, value: speed),
-                ),
             ],
           ),
+          if (split.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              split.join(' · '),
+              style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+            ),
+          ],
           const SizedBox(height: 10),
           Text(notes.join(' · '), style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary)),
         ],
       ),
+    );
+  }
+}
+
+/// 会话统计:轮数与步数、模型用时、工具调用用时、首 token 平均(TTFT)、
+/// 输出速度(TPS),与 DSH Web 的「会话统计」弹窗同一组数(取自 `sessionStats`)。
+/// 一个数都没有时整块不画。
+class _StatsSection extends StatelessWidget {
+  const _StatsSection({required this.usage, this.speed});
+
+  final SessionUsage usage;
+
+  /// The client's own decoding figure, used when the projection has none.
+  final String? speed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final dsh = DshColors.of(context);
+    final tps = speedFigure(usage.tokensPerSecond) ?? speed;
+    final cells = [
+      if (usage.llmMs case final ms? when ms > 0)
+        _Stat(label: l10n.activityUsageModelTime, value: formatSpan(Duration(milliseconds: ms))),
+      if (usage.toolMs case final ms? when ms > 0)
+        _Stat(label: l10n.activityUsageToolTime, value: formatSpan(Duration(milliseconds: ms))),
+      if (usage.firstToken case final ttft?)
+        _Stat(label: l10n.activityUsageTtft, value: formatSpan(ttft)),
+      if (tps != null) _Stat(label: l10n.activityUsageSpeed, value: l10n.activityUsageTpsValue(tps)),
+    ];
+    final counts = switch ((usage.turns, usage.steps)) {
+      (final turns?, final steps?) when turns > 0 && steps > 0 => l10n.activityUsageTurnsSteps(turns, steps),
+      (final turns?, _) when turns > 0 => l10n.activityUsageTurns(turns),
+      _ => null,
+    };
+    if (cells.isEmpty && counts == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Two per row: 390dp minus insets leaves each figure ~150dp, enough
+          // for 「首 token 平均（TTFT）」 and a "33 分 12 秒" value on one line.
+          for (var i = 0; i < cells.length; i += 2)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cells[i]),
+                  Expanded(child: i + 1 < cells.length ? cells[i + 1] : const SizedBox()),
+                ],
+              ),
+            ),
+          if (counts != null) ...[
+            if (cells.isNotEmpty) const SizedBox(height: 10),
+            Text(
+              counts,
+              style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 「压缩上下文」: sends the same `/compact` a typed command does, so the app
+/// reuses the Host's compaction path instead of inventing one. Disabled while
+/// the session is answering or already compacting.
+class CompactContextButton extends ConsumerWidget {
+  const CompactContextButton({super.key, required this.sessionId});
+
+  final String sessionId;
+
+  Future<void> _compact(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final ok = await ref.read(chatProvider(sessionId).notifier).runCommand('/compact');
+    if (ok || !context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(l10n.chatCommandCompactionFailed)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final running = ref.watch(chatProvider(sessionId).select((s) => s.running));
+    final pulse = ref.watch(runPulseProvider(sessionId));
+    return ListenableBuilder(
+      listenable: pulse,
+      builder: (context, _) {
+        final compacting = pulse.compactingSince != null;
+        final busy = running || compacting;
+        final label = compacting ? l10n.activityUsageCompacting : l10n.activityUsageCompact;
+        final reason = compacting
+            ? l10n.activityUsageCompacting
+            : running
+            ? l10n.activityUsageCompactBusy
+            : label;
+        return Tooltip(
+          message: reason,
+          child: TextButton.icon(
+            onPressed: busy ? null : () => _compact(context, ref),
+            icon: const Icon(AppIcons.compact, size: 18),
+            label: Text(label),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -595,6 +753,56 @@ class _Stat extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(label, style: theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary)),
+      ],
+    );
+  }
+}
+
+/// 子智能体的会话花费:次数、总 token、缓存命中,取自各子会话 `session/list`
+/// 行上的 `tokenUsage` 投影(网页端读子会话 token 也是同一来源)。没有子会话
+/// 或都没报 token 时整块不画。
+class _SubagentUsageSection extends ConsumerWidget {
+  const _SubagentUsageSection({required this.sessionId, required this.margin});
+
+  final String sessionId;
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final dsh = DshColors.of(context);
+    final usage = ref.watch(subagentUsageProvider(sessionId));
+    if (usage.isEmpty) return const SizedBox.shrink();
+    final hit = usage.cacheHitRate;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        SheetSectionLabel(l10n.activityUsageSubagents(usage.sessions), inset: margin.left),
+        SheetGroup(
+          margin: margin,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                children: [
+                  UsageFigure(
+                    l10n.activityUsageTokens(formatTokens(usage.total)),
+                    style: theme.textTheme.titleLarge!.copyWith(fontSize: 20, height: 1.3, fontWeight: FontWeight.w500),
+                  ),
+                  if (hit != null) ...[
+                    const Spacer(),
+                    Text(
+                      l10n.activityUsageSubagentHit(formatPercent(hit)),
+                      style: AppType.tabular(theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

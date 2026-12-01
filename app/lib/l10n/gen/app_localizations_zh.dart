@@ -1349,6 +1349,65 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get activityUsageSessionStats => '会话统计';
+
+  @override
+  String activityUsageTurnsSteps(int turns, int steps) {
+    return '共 $turns 轮 $steps 步';
+  }
+
+  @override
+  String get activityUsageModelTime => '模型用时';
+
+  @override
+  String get activityUsageToolTime => '工具调用用时';
+
+  @override
+  String get activityUsageTtft => '首 token 平均（TTFT）';
+
+  @override
+  String get activityUsageSpeed => '输出速度（TPS）';
+
+  @override
+  String activityUsageUncachedInput(String tokens) {
+    return '未命中 $tokens';
+  }
+
+  @override
+  String activityUsageCacheReadTokens(String tokens) {
+    return '读取缓存 $tokens';
+  }
+
+  @override
+  String activityUsageTpsValue(String value) {
+    return '$value tok/s';
+  }
+
+  @override
+  String get activityUsageCompact => '压缩上下文';
+
+  @override
+  String get activityUsageCompacting => '正在压缩…';
+
+  @override
+  String get activityUsageCompactBusy => '回答进行中，结束后可压缩';
+
+  @override
+  String activityUsageSubagents(int count) {
+    return '子智能体（$count 次）';
+  }
+
+  @override
+  String activityUsageSubagentHit(String percent) {
+    return '命中 $percent';
+  }
+
+  @override
+  String activityUsageTokens(String tokens) {
+    return '$tokens tok';
+  }
+
+  @override
   String activitySummaryCommands(int count) {
     return '执行 $count 条命令';
   }

@@ -2702,6 +2702,96 @@ abstract class L10n {
   /// **'写入缓存 {tokens}'**
   String activityUsageCacheWriteTokens(String tokens);
 
+  /// No description provided for @activityUsageSessionStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'会话统计'**
+  String get activityUsageSessionStats;
+
+  /// No description provided for @activityUsageTurnsSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {turns} 轮 {steps} 步'**
+  String activityUsageTurnsSteps(int turns, int steps);
+
+  /// No description provided for @activityUsageModelTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型用时'**
+  String get activityUsageModelTime;
+
+  /// No description provided for @activityUsageToolTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具调用用时'**
+  String get activityUsageToolTime;
+
+  /// No description provided for @activityUsageTtft.
+  ///
+  /// In zh, this message translates to:
+  /// **'首 token 平均（TTFT）'**
+  String get activityUsageTtft;
+
+  /// No description provided for @activityUsageSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出速度（TPS）'**
+  String get activityUsageSpeed;
+
+  /// No description provided for @activityUsageUncachedInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'未命中 {tokens}'**
+  String activityUsageUncachedInput(String tokens);
+
+  /// No description provided for @activityUsageCacheReadTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取缓存 {tokens}'**
+  String activityUsageCacheReadTokens(String tokens);
+
+  /// No description provided for @activityUsageTpsValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value} tok/s'**
+  String activityUsageTpsValue(String value);
+
+  /// No description provided for @activityUsageCompact.
+  ///
+  /// In zh, this message translates to:
+  /// **'压缩上下文'**
+  String get activityUsageCompact;
+
+  /// No description provided for @activityUsageCompacting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在压缩…'**
+  String get activityUsageCompacting;
+
+  /// No description provided for @activityUsageCompactBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'回答进行中，结束后可压缩'**
+  String get activityUsageCompactBusy;
+
+  /// No description provided for @activityUsageSubagents.
+  ///
+  /// In zh, this message translates to:
+  /// **'子智能体（{count} 次）'**
+  String activityUsageSubagents(int count);
+
+  /// No description provided for @activityUsageSubagentHit.
+  ///
+  /// In zh, this message translates to:
+  /// **'命中 {percent}'**
+  String activityUsageSubagentHit(String percent);
+
+  /// No description provided for @activityUsageTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'{tokens} tok'**
+  String activityUsageTokens(String tokens);
+
   /// No description provided for @activitySummaryCommands.
   ///
   /// In zh, this message translates to:

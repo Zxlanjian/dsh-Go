@@ -1308,15 +1308,12 @@ class ContextTab extends ConsumerWidget {
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
     final usage = ref.watch(sessionUsageProvider(sessionId));
-    final model = ref.watch(chatProvider(sessionId).select((s) => s.model));
     final turns = ref.watch(chatProvider(sessionId).select((s) => s.turns));
-    final pricing = model == null ? null : knownPricing['${model.provider}/${model.model}'];
     final recent = [
       for (final trace in turns.reversed)
         if (!trace.usage.isEmpty) trace,
     ].take(12).toList();
     final peak = recent.fold(0, (m, t) => t.usage.total > m ? t.usage.total : m);
-    final speed = speedFigure(tracesTokensPerSecond(turns));
     // A turn's own line of detail: how long it took, how fast it decoded.
     String? metaOf(TurnTrace trace) {
       final parts = [if (trace.duration case final duration?) formatSpan(duration), ?turnSpeedLabel(trace)];
@@ -1326,7 +1323,9 @@ class ContextTab extends ConsumerWidget {
     return ListView(
       padding: _listPadding(context),
       children: [
-        SessionUsageSections(usage: usage, pricing: pricing, speed: speed),
+        // 左滑面板的「上下文」只画上下文与逐轮明细;token 明细、会话统计与
+        // 子智能体花费都在用量弹层里,同一指标不两处各画一遍。
+        SessionUsageSections(usage: usage, sessionId: sessionId, detail: true),
         if (recent.isNotEmpty)
           ListPageCard(
             title: l10n.hubSessionTurnUsage,

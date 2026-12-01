@@ -4,6 +4,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'connection_state.dart';
+import 'sessions_state.dart';
 
 /// Token use and context pressure of one session, from DSH projections
 /// (`tokenUsage`, `contextPressure`, `contextBreakdown`, `sessionStats`).
@@ -20,8 +21,13 @@ class SessionUsage {
     this.toolsTokens,
     this.messageTokens,
     this.turns,
+    this.steps,
     this.llmMs,
     this.toolMs,
+    this.ttftMs,
+    this.ttftSteps,
+    this.decodeMs,
+    this.decodeTokens,
   });
 
   /// Reads the projection values map (missing keys stay null / zero).
@@ -52,8 +58,13 @@ class SessionUsage {
       toolsTokens: n(breakdown, 'toolsTokens'),
       messageTokens: n(breakdown, 'messageTokens'),
       turns: n(stats, 'turns'),
+      steps: n(stats, 'steps'),
       llmMs: n(stats, 'llmMs'),
       toolMs: n(stats, 'toolMs'),
+      ttftMs: n(stats, 'ttftMs'),
+      ttftSteps: n(stats, 'ttftSteps'),
+      decodeMs: n(stats, 'decodeMs'),
+      decodeTokens: n(stats, 'decodeTokens'),
     );
   }
 
@@ -76,8 +87,18 @@ class SessionUsage {
   final int? toolsTokens;
   final int? messageTokens;
   final int? turns;
+  final int? steps;
   final int? llmMs;
   final int? toolMs;
+
+  /// Summed time from each step's start to its first token, and how many
+  /// steps reported one.
+  final int? ttftMs;
+  final int? ttftSteps;
+
+  /// Decoding wall time and the output tokens decoded in it.
+  final int? decodeMs;
+  final int? decodeTokens;
 
   int get input => uncachedInput + cacheRead + cacheWrite;
 
@@ -97,6 +118,24 @@ class SessionUsage {
   }
 
   bool get hasTokens => input > 0 || output > 0;
+
+  /// Time to the first token, averaged over the steps that reported one
+  /// (`sessionStats.ttftMs / ttftSteps`); null before any.
+  Duration? get firstToken {
+    final total = ttftMs;
+    final steps = ttftSteps;
+    if (total == null || steps == null || steps <= 0) return null;
+    return Duration(milliseconds: (total / steps).round());
+  }
+
+  /// Output speed over the whole session
+  /// (`sessionStats.decodeTokens / decodeMs`); null until a step decoded.
+  double? get tokensPerSecond {
+    final tokens = decodeTokens;
+    final ms = decodeMs;
+    if (tokens == null || ms == null || tokens <= 0 || ms <= 0) return null;
+    return tokens / (ms / 1000);
+  }
 }
 
 /// Per-million-token prices of one model route, when they are known.
@@ -243,3 +282,69 @@ class SessionUsageController extends Notifier<SessionUsage> {
 final sessionUsageProvider = NotifierProvider.autoDispose.family<SessionUsageController, SessionUsage, String>(
   SessionUsageController.new,
 );
+
+/// Whole-session usage of one session's subagent conversations (its direct
+/// children). Each child's `session/list` row carries a `tokenUsage`
+/// projection hint — the same source the Web client reads for a child's token
+/// figure — so nothing here is estimated.
+class SubagentUsage {
+  const SubagentUsage({
+    this.sessions = 0,
+    this.uncachedInput = 0,
+    this.cacheRead = 0,
+    this.cacheWrite = 0,
+    this.output = 0,
+  });
+
+  static const none = SubagentUsage();
+
+  /// How many child sessions [sessionId] has.
+  final int sessions;
+  final int uncachedInput;
+  final int cacheRead;
+  final int cacheWrite;
+  final int output;
+
+  int get input => uncachedInput + cacheRead + cacheWrite;
+  int get total => input + output;
+
+  /// Share of the children's input served from the prompt cache.
+  double? get cacheHitRate => input == 0 ? null : cacheRead / input;
+
+  /// Nothing to say: no child session, or none reported any token.
+  bool get isEmpty => sessions == 0 || total == 0;
+}
+
+final subagentUsageProvider = Provider.autoDispose.family<SubagentUsage, String>((ref, sessionId) {
+  // Rebuild when the session list lands; the full list (children included)
+  // lives on the controller, not in its visible rows.
+  ref.watch(sessionsProvider);
+  final rows = ref.read(sessionsProvider.notifier).allSessions;
+  var sessions = 0;
+  var uncached = 0;
+  var read = 0;
+  var write = 0;
+  var output = 0;
+  for (final row in rows) {
+    if (row.parentSessionId != sessionId) continue;
+    sessions++;
+    final usage = row.projections.tokenUsage;
+    if (usage == null) continue;
+    int value(String key) {
+      final v = usage[key];
+      return v is num ? v.toInt() : 0;
+    }
+
+    uncached += value('uncachedInputTokens');
+    read += value('cacheReadTokens');
+    write += value('cacheWriteTokens');
+    output += value('outputTokens');
+  }
+  return SubagentUsage(
+    sessions: sessions,
+    uncachedInput: uncached,
+    cacheRead: read,
+    cacheWrite: write,
+    output: output,
+  );
+});

@@ -1357,6 +1357,65 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get activityUsageSessionStats => 'Session statistics';
+
+  @override
+  String activityUsageTurnsSteps(int turns, int steps) {
+    return '$turns turns · $steps steps';
+  }
+
+  @override
+  String get activityUsageModelTime => 'LLM time';
+
+  @override
+  String get activityUsageToolTime => 'Tool time';
+
+  @override
+  String get activityUsageTtft => 'Avg time to first token (TTFT)';
+
+  @override
+  String get activityUsageSpeed => 'Tokens per second (TPS)';
+
+  @override
+  String activityUsageUncachedInput(String tokens) {
+    return 'Uncached $tokens';
+  }
+
+  @override
+  String activityUsageCacheReadTokens(String tokens) {
+    return 'Cache read $tokens';
+  }
+
+  @override
+  String activityUsageTpsValue(String value) {
+    return '$value tok/s';
+  }
+
+  @override
+  String get activityUsageCompact => 'Compact context';
+
+  @override
+  String get activityUsageCompacting => 'Compacting…';
+
+  @override
+  String get activityUsageCompactBusy => 'Answering; compact when it ends';
+
+  @override
+  String activityUsageSubagents(int count) {
+    return 'Subagents ($count)';
+  }
+
+  @override
+  String activityUsageSubagentHit(String percent) {
+    return 'Cache hit $percent';
+  }
+
+  @override
+  String activityUsageTokens(String tokens) {
+    return '$tokens tok';
+  }
+
+  @override
   String activitySummaryCommands(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

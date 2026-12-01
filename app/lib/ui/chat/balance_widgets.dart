@@ -175,6 +175,9 @@ class _BalanceCardState extends ConsumerState<BalanceCard> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final state = ref.watch(balanceProvider);
+    // Signed out and no key saved: there is no balance to speak of, so the
+    // card is not drawn at all — no zero, no placeholder, no "add a key" line.
+    if (state.status == BalanceStatus.noKey && state.balance == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
@@ -193,9 +196,7 @@ class _BalanceCardState extends ConsumerState<BalanceCard> {
     );
 
     final Widget top;
-    if (state.status == BalanceStatus.noKey) {
-      top = status(l10n.viewBalanceKeyRequired, icon: AppIcons.noApiKey);
-    } else if (state.status == BalanceStatus.invalidKey) {
+    if (state.status == BalanceStatus.invalidKey) {
       top = status(l10n.viewBalanceKeyInvalid, color: dsh.warning, icon: AppIcons.error);
     } else if (balance != null) {
       final low = state.isLow;
