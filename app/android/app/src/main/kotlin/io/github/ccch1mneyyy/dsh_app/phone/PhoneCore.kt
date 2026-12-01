@@ -287,6 +287,9 @@ class PhoneCore(
                 val text = if (outcome.queued) {
                     // l10n:keep agent tool result
                     "前面的手机操作还没结束，这一步没有执行。稍后再试。"
+                } else if (name == PhoneToolCatalog.ANDROID_SHELL) {
+                    // l10n:keep agent tool result
+                    "Android Shell 等待超时，无法确认命令是否执行。不要自动重试或改走其他通道，先只读核对目标状态。"
                 } else {
                     // l10n:keep agent tool result
                     "这一步超时了，可能执行了也可能没有。不要自动重试同一个动作：先用 screen 看看现在的屏幕。"
@@ -402,8 +405,10 @@ class PhoneCore(
         tasks.isCurrent(owner) && !Thread.currentThread().isInterrupted
 
     private fun androidShell(a: Args, scope: SerialWorker.Scope, owner: PhoneTasks.Owner): Out {
-        val request = PhoneAndroidShell.parse(a) ?: return Out(
-            Json.write(PhoneAndroidShell.failure("invalidArguments")), error = true)
+        val request = when (val input = PhoneAndroidShell.parse(a)) {
+            is PhoneAndroidShell.Request -> input
+            is PhoneAndroidShell.Rejected -> return Out(Json.write(input.receipt()), error = true)
+        }
         // Arbitrary system effects cannot become an implicitly verified UI replay route.
         skillTrace.markIncomplete(owner, PhoneTaskTrace.Gap.UNCERTAIN_RESULT)
         val result = PhoneAndroidShell.run(request, owner, tasks, scope, env.androidShell(),
@@ -462,8 +467,8 @@ class PhoneCore(
         var requestedApp = selectedApp
         when (name) {
             PhoneToolCatalog.ANDROID_SHELL -> {
-                if (PhoneAndroidShell.parse(a) == null) return Either.Left(Out(
-                    Json.write(PhoneAndroidShell.failure("invalidArguments")), error = true))
+                val input = PhoneAndroidShell.parse(a)
+                if (input is PhoneAndroidShell.Rejected) return Either.Left(Out(Json.write(input.receipt()), error = true))
                 if (env.isLocked()) return Either.Left(Out(
                     Json.write(PhoneAndroidShell.failure("locked")), error = true))
             }

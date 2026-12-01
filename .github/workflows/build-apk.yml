@@ -211,7 +211,8 @@ jobs:
         run: |
           gradle :app:testArm64DebugUnitTest \
             --tests '*.KernelChrootGuestTest' --tests '*.KernelChrootWireTest' \
-            --tests '*.MiIslandTemplateTest' --tests '*.LiveContentTest' --tests '*.ProcessLaunchGuardTest'
+            --tests '*.MiIslandTemplateTest' --tests '*.LiveContentTest' --tests '*.ProcessLaunchGuardTest' \
+            --tests '*.ShellProtocolTest' --tests '*.PhoneAndroidShellTest' --tests '*.RuntimeWakeLockPolicyTest'
 
       - name: Build release APK (arm64, falls back to debug signing without key.properties)
         working-directory: app
@@ -245,7 +246,8 @@ jobs:
           if-no-files-found: error
 
       - name: Publish both APKs to a GitHub Release
-        if: github.event_name == 'push'
+        # Build-only verification branches keep APKs as Actions artifacts.
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/build/verify-')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

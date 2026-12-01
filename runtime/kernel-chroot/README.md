@@ -1,14 +1,15 @@
 # kernel-chroot — minimal real `chroot(2)` launcher (libdshchroot.so)
 
 A one-shot, root-only native helper that starts the DSH Go local engine inside a real kernel
-`chroot(2)` rooted at the app's own runtime, using the app's own uid/gid and SELinux context.
+`chroot(2)` rooted at the app's own runtime. The engine uses the app's uid/gid but
+keeps the launcher's SELinux domain; this backend is not a sandbox for untrusted code.
 It is started **once** by the dedicated, already-authorized **Shizuku root UserService**
 interface. It does **not** escalate privileges, set setuid bits or capabilities, use
 `su`/`rootd`, install any daemon, or touch phone control. Host root code never runs a guest
 program.
 
 > PRoot/tawcroot emulate a root in user space; this helper does the real `chroot(2)` — but only
-> after it has pinned the target rootfs by fd, isolated itself in private mount/PID namespaces,
+> after it has pinned the target rootfs by fd, made the mount namespace private,
 > dropped to the app identity, and verified it cannot return to root.
 
 ## ABI contract (fixed)
@@ -17,7 +18,7 @@ program.
 argv = [ libdshchroot.so,
          appDataDir,              # absolute canonical app data dir, e.g. /data/user/0/<pkg>
          appUidDecimal,           # the app's uid, decimal
-         appSELinuxContext,       # the app's SELinux context, e.g. u:r:untrusted_app:s0:c...
+         appSELinuxContext,       # retained for ABI compatibility; not applied by the helper
          "/usr/bin/env", "-i",    # argv[4] MUST be "/usr/bin/env" and argv[5] MUST be "-i"
          ...guest argv... ]
 
@@ -28,7 +29,7 @@ rootfs = appDataDir + "/files/runtime/rootfs"
   own package and the Binder caller's `/proc` label. The helper re-opens `appDataDir` one
   component at a time with `O_NOFOLLOW`, and `fstat`s that `appDataDir`, `files`, `runtime`
   and `rootfs` are all owned by `appUid` and not world-writable, before pinning `rootfs` by fd.
-  It never trusts the path.
+  It never trusts the path. The launcher does not use the passed label for an exec transition.
 * `appDataDir` must be canonical (`/data/user/0/<pkg>`, **not** the `/data/data` symlink — a
   symlink component is refused).
 * The host `environ` is cleared at entry; the guest is exec'd with an empty environment
@@ -56,43 +57,22 @@ bind-mounted; unsupported devpts prints `warn: devpts-unavailable` and is skippe
 staging dir is then `MS_BIND|MS_REC`'d onto the fd-pinned `rootfs/dev`. The phone's real
 `/dev`, `/data`, `/sys` and `sdcard` are never exposed.
 
-## Process topology (outer / PID1 reaper / guest)
+## Process topology (outer / reaper / guest)
 
-* **outer** (host PID namespace, root, this program)
-  * validates argv, opens + owner-checks `appDataDir`→`files`→`runtime`→`rootfs`, pins the
-    rootfs by fd;
-  * `unshare(CLONE_NEWNS)` + `mount(NULL,"/",MS_REC|MS_PRIVATE)`; then `unshare(CLONE_NEWPID)`.
-    **A PID namespace is required — fail closed if it cannot be created** (no process-group
-    fallback: after `setsid` that leaves stragglers).
-  * creates a lifetime pipe, keeping the only **CLOEXEC write end**; forks PID 1; then keeps
-    the write end open while stdin (from the supervisor) is open, discarding its bytes.
-* **PID 1 reaper** (first fork in the new PID namespace; NOT the guest)
-  * closes the write end (so the guest never inherits it), keeps the read end;
-  * forks the guest main process, then loops: `poll(read)` for EOF and `waitpid(-1)` to reap
-    (including grandchildren reparented to it). When the guest main exits it records the exit
-    code and `_exit()`s with it. When PID 1 exits, the kernel SIGKILLs every remaining process
-    in the namespace, so the whole engine subtree disappears — no killing by name or PID list.
-* **guest** (child of PID 1)
-  * writes the app SELinux exec context via the **host** procfs (`/proc/self/attr/exec`) before
-    chroot — no libselinux, no guest `/sys`, no guest libraries;
-  * opens the trusted host `/dev/null` for the guest's stdin;
-  * stages `/dev` and a private read-only `/proc` (both fd-pinned), `fchdir`+`chroot(".")` from
-    the pinned rootfs fd, `chdir("/")`, points stdin at `/dev/null`, closes host fds, drops to
-    `appUid`/`appGid` (gid == appUid) with only `INTERNET`(3003) added, sets `no_new_privs`,
-    **verifies CapEff/CapPrm/CapInh are zero and no_new_privs is 1**, then `chdir("/root")` as
-    the unprivileged uid and `execve("/usr/bin/env", guest_argv, {})`.
-
-Neither the outer nor PID 1 performs any mount, so as soon as their fork is done both shed
-inherited host fds, drop to `appUid`/`appGid` and zero capabilities, and are marked
-non-dumpable; PID 1 is non-dumpable so the guest (same uid) cannot open host `/` through
-`/proc/1/root`. Only the guest keeps enough privilege to mount, chroot and then drop.
+* **Outer** validates and pins the app-owned rootfs, creates a private mount namespace,
+  and creates a lifetime pipe. The outer keeps only the pipe's write end after forking
+  the reaper; both monitors drop to the app uid/gid and discard capabilities.
+* **Reaper** leads a dedicated process group and acts as child subreaper. It forks the
+  guest and observes the lifetime pipe and guest exit. It is not PID 1.
+* **Guest** stages a minimal `/dev` and mounts a read-only `/proc` inside the pinned rootfs.
+  It enters `chroot(2)`, closes host descriptors, drops to app uid/gid, verifies zero
+  CapEff/CapPrm/CapInh and `no_new_privs=1`, and then execs the guest entry point.
 
 ## Teardown
 
-Closing stdin (EOF from the supervisor), a signal to the outer, or the outer being SIGKILLed
-(the kernel closes its fds) closes the lifetime write end. PID 1 sees EOF, `_exit`s, and the
-kernel kills every process in the namespace, grandchildren included. The outer waits up to
-~10 s for PID 1, then `SIGKILL`s it. Nothing is killed by arbitrary PID or process name.
+Closing stdin or losing the outer closes the lifetime pipe. The reaper and outer use the
+owned process group for cleanup; this is not kernel-wide PID-namespace teardown and does not
+cover processes that have left the group. There is no killing by process name.
 
 ## Failure output
 
@@ -124,20 +104,23 @@ REQUIRE_PRIVILEGED=1 bash runtime/tests/kernel-chroot/run.sh    # CI gate: missi
 ```
 
 Non-privileged tests (argument / path validation) always run. Privileged tests run only when the
-host is **root with `CAP_SYS_ADMIN`** (mount + PID namespace); otherwise the script prints an
+host is **root with `CAP_SYS_ADMIN`** (mount namespace); otherwise the script prints an
 explicit `SKIP` and exits 0, unless `REQUIRE_PRIVILEGED=1` makes that a hard failure. The
 privileged tests build a static guest stub, wait until the guest has really started and forked a
 child, then trigger teardown both by closing stdin and by `SIGKILL`ing the outer, and require
-every marked process to disappear; they also assert `cwd=/root`, uid/gid == appUid, `/dev/null`
+every marked process in that test group to disappear; they also assert `cwd=/root`, uid/gid == appUid, `/dev/null`
 read/write and `/dev/urandom`, and zero CapInh/CapPrm/CapEff with `NoNewPrivs=1`.
 
 ## Known limitations / requirements
 
-* Real `chroot(2)` needs real root: it works only when the Shizuku UserService actually runs as
-  uid 0 with mount + PID-namespace capability. `unshare`/`mount` denied by SELinux or the kernel
-  make startup fail closed (by design).
-* On Android the SELinux exec context is always applied; if it cannot be set, startup aborts.
-  SELinux and seccomp policy are never modified.
+* The launcher needs the already-authorized Shizuku UserService to run as uid 0 with
+  mount and chroot capabilities. Failure to create the mount namespace or mount the
+  required filesystems stops startup.
+* There is no PID namespace, so the read-only `/proc` still reflects the host PID view,
+  subject to system policy. Mount isolation does not imply process isolation.
+* The engine retains the startup SELinux domain instead of transitioning to the app domain.
+  UID/capability dropping and `no_new_privs` remain in force, but these do not supply a
+  separate SELinux boundary. Use this experimental backend only with trusted workloads.
 * No sdcard/`/data`/`/sys`/full-`/dev` mount, no host `pts`, no networking setup; DNS/resolv and
   other guest configuration live inside the rootfs.
 * The launcher is a packaging convenience named `libdshchroot.so`; it is an executable ELF. The

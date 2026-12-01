@@ -326,7 +326,7 @@ class RuntimePlugin :
 
     private fun setBackgroundProtection(call: MethodCall, result: MethodChannel.Result) {
         val locationEnabled = call.argument<Boolean>("locationEnabled")
-        protection.setEnabled(call.argument<Boolean>("audioEnabled"), locationEnabled)
+        protection.setEnabled(call.argument<Boolean>("audioEnabled"), locationEnabled, call.argument<Boolean>("allowCpuSleep"))
         val host = activity?.activity
         if (locationEnabled != true || protection.hasCoarseLocation() || host == null) {
             result.success(protection.status())

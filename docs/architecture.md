@@ -201,7 +201,7 @@ Android/iOS 后台执行的机制、系统回收恢复和三方方案取舍见 [
 | `RuntimeController.kt` | 引擎生命周期单例：Phase 状态机、`runGen/stopGen` 运行代、健康/重启决策 |
 | `RuntimeInstaller.kt` | rootfs 安装/升级/reset/保留：`filesDir/runtime/{rootfs,rootfs.version,staging}`；`filesDir/runtime.reset` 与 `filesDir/runtime-keep` 在同级 |
 | `DshProcess.kt` | tawcroot（无 root 用户空间模拟 chroot，PRoot 替代）/direct/PRoot 启动选择（默认 tawcroot，不可用或失败时回退 PRoot）、日志泵与 token 识别、`/proc` 归属清理 |
-| `runtime/chroot/`、`runtime/kernel-chroot/`（仓库根） | 可选的内核 chroot 后端：经用户已授权的 Root Shizuku 启动包内准备程序，私有挂载/PID 空间、`chroot(2)`、降到应用 UID 后运行 guest；PID 不跨命名空间发信号 |
+| `runtime/chroot/`、`runtime/kernel-chroot/`（仓库根） | 可选的内核 chroot 后端：经用户已授权的 Root Shizuku 启动包内准备程序，私有挂载空间、`chroot(2)`、降到应用 UID；无 PID namespace 和独立 SELinux 域，进程组清理不等于容器隔离 |
 | `DshService.kt` | 前台服务：安装/运行/停止、通知、网络回调 |
 | `SafeMode.kt` | 救援 profile 与失败决策（崩溃后自动重启的策略） |
 | `EngineUpgrade.kt` / `RuntimeUpgradeCompatibility.kt` | 分层升级事务（prepare/pending/version/done）与兼容拒绝 |

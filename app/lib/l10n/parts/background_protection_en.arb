@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "androidBackgroundAllowCpuSleep": "Allow CPU sleep while the screen is off",
+  "androidBackgroundAllowCpuSleepHint": "Keeps the CPU awake during engine startup, installation and updates. Tasks and schedules may be delayed while the screen is off.",
   "androidBackgroundProtectionTitle": "Enhanced background protection",
   "androidBackgroundProtectionAudioHint": "Plays silent audio while local tasks run in the background. May use more battery.",
   "androidBackgroundProtectionLocationHint": "Uses approximate location and may use more battery. Coordinates are not saved or sent. Turning it off stops location updates without revoking system access.",

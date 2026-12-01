@@ -724,8 +724,7 @@ class RuntimeBridge {
 
   /// Opt-in 内核 chroot (Root) launch; same shape as [setDirectEngine] and
   /// takes effect on the next start. Native rejects changes while active.
-  Future<void> setChrootEngine(bool enabled) =>
-      _methods.invokeMethod<void>('setChrootEngine', {'enabled': enabled});
+  Future<void> setChrootEngine(bool enabled) => _methods.invokeMethod<void>('setChrootEngine', {'enabled': enabled});
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];
@@ -753,11 +752,13 @@ class RuntimeBridge {
     bool? audioEnabled,
     bool? locationEnabled,
     bool? taskEnabled,
+    bool? allowCpuSleep,
   }) async => BackgroundProtection.fromMap(
     await _methods.invokeMapMethod<Object?, Object?>('setBackgroundProtection', {
       'audioEnabled': ?audioEnabled,
       'locationEnabled': ?locationEnabled,
       'taskEnabled': ?taskEnabled,
+      'allowCpuSleep': ?allowCpuSleep,
     }),
   );
 

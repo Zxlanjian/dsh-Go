@@ -25,6 +25,7 @@ void main() {
     final protection = (await bridge.backgroundProtection())!;
     expect(protection.supported, isTrue);
     expect(protection.audioEnabled, isTrue);
+    expect(protection.allowCpuSleep, isNull);
     expect(protection.locationEnabled, isTrue);
     expect(protection.audioActive, isFalse);
     expect(protection.locationActive, isFalse);
@@ -64,18 +65,21 @@ void main() {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
-      return {'supported': true, 'taskEnabled': false, 'taskActive': false};
+      return {'supported': true, 'taskEnabled': false, 'taskActive': false, 'allowCpuSleep': false};
     });
     await bridge.setBackgroundProtection(audioEnabled: true);
     await bridge.setBackgroundProtection(locationEnabled: false);
-    final protection = await bridge.setBackgroundProtection(taskEnabled: false);
+    await bridge.setBackgroundProtection(taskEnabled: false);
+    final protection = await bridge.setBackgroundProtection(allowCpuSleep: false);
     expect(calls.map((call) => call.method), everyElement('setBackgroundProtection'));
     expect(calls.map((call) => call.arguments), [
       {'audioEnabled': true},
       {'locationEnabled': false},
       {'taskEnabled': false},
+      {'allowCpuSleep': false},
     ]);
-    expect(protection!.taskActive, isFalse);
+    expect(protection!.allowCpuSleep, isFalse);
+    expect(protection.taskActive, isFalse);
   });
 
   test('platform failures stay failures, not disabled or successful updates', () async {

@@ -2,7 +2,7 @@ package io.github.ccch1mneyyy.dsh_app.runtime
 
 import android.content.Context
 
-/** Optional resources owned by a live local turn, never by the persisted preferences alone. Main thread only. */
+/** Local runtime power policy and optional resources for a live local turn. Main thread only. */
 internal class AndroidBackgroundProtection private constructor(private val app: Context) {
     private val prefs = app.getSharedPreferences("dsh_background_protection", Context.MODE_PRIVATE)
     private var appVisible = false
@@ -15,6 +15,7 @@ internal class AndroidBackgroundProtection private constructor(private val app: 
 
     private val audioEnabled get() = prefs.getBoolean("audio", false)
     private val locationEnabled get() = prefs.getBoolean("location", false)
+    val allowCpuSleep get() = prefs.getBoolean("allowCpuSleep", false)
     val locationEnabledInSystem get() = location.enabledInSystem
     fun hasCoarseLocation(): Boolean = location.hasCoarseLocation()
     fun hasBackgroundLocation(): Boolean = location.hasBackgroundLocation()
@@ -23,6 +24,7 @@ internal class AndroidBackgroundProtection private constructor(private val app: 
         "supported" to true,
         "audioEnabled" to audioEnabled,
         "locationEnabled" to locationEnabled,
+        "allowCpuSleep" to allowCpuSleep,
         "audioActive" to audio.isPlaying,
         "locationActive" to (location.isRegistered && locationEnabledInSystem && hasBackgroundLocation()),
         "locationAuthorization" to when {
@@ -38,10 +40,11 @@ internal class AndroidBackgroundProtection private constructor(private val app: 
         },
     )
 
-    fun setEnabled(audioEnabled: Boolean?, locationEnabled: Boolean?) {
+    fun setEnabled(audioEnabled: Boolean?, locationEnabled: Boolean?, allowCpuSleep: Boolean?) {
         prefs.edit().also { edit ->
             audioEnabled?.let { edit.putBoolean("audio", it); audioFailed = false }
             locationEnabled?.let { edit.putBoolean("location", it); locationFailed = false }
+            allowCpuSleep?.let { edit.putBoolean("allowCpuSleep", it) }
         }.apply()
         refresh()
     }
@@ -70,8 +73,10 @@ internal class AndroidBackgroundProtection private constructor(private val app: 
     }
 
     fun refresh() {
-        if (service == null) return
-        val active = turnRunning && !appVisible && RuntimeController.get(app).phase == RuntimeController.Phase.RUNNING
+        val owner = service ?: return
+        val phase = RuntimeController.get(app).phase
+        owner.refreshWakeLock(phase)
+        val active = turnRunning && !appVisible && phase == RuntimeController.Phase.RUNNING
         if (active && audioEnabled) audioFailed = !audio.start() else audio.stop()
         if (active && locationEnabled && locationEnabledInSystem && hasBackgroundLocation()) {
             if (!location.isRegistered) locationFailed = !location.start()

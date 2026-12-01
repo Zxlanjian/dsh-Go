@@ -20,6 +20,9 @@ class ChatRowsCache {
 
   Map<String, int> get index => _index;
 
+  @visibleForTesting
+  int debugRowListCopies = 0;
+
   /// The last [update] changed nothing but the streaming draft's row: every
   /// other row object is the one it was, and so is everything they show.
   bool get onlyDraftChanged => _unchangedPrefix != null;
@@ -95,19 +98,31 @@ class ChatRowsCache {
       return _rows;
     }
     if (!running) return null;
-    var rows = _rows;
-    _unchangedPrefix = rows.length;
+    List<ChatRow>? changed;
+    var unchangedPrefix = _rows.length;
     for (var i = start; i < items.length; i++) {
       final before = previous[i];
       final after = items[i];
       if (!_isDraft(before) || !_isDraft(after) || before.key != after.key) return null;
       // Made anew but the same: the row keeps the item it has.
       if (_sameDraft(before, after)) continue;
-      final next = _replaceDraft(rows, before, after);
-      if (next == null) return null;
-      rows = next;
+      final replacement = _draftReplacement(changed ?? _rows, before, after);
+      if (replacement == null) return null;
+      final (at, row) = replacement;
+      // Mutate only the copy for this update; previously returned lists are
+      // still in use by the list widget. Copy once even with multiple drafts.
+      if (changed == null) {
+        changed = List<ChatRow>.of(_rows);
+        assert(() {
+          debugRowListCopies++;
+          return true;
+        }());
+      }
+      changed[at] = row;
+      if (at < unchangedPrefix) unchangedPrefix = at;
     }
-    return rows;
+    _unchangedPrefix = unchangedPrefix;
+    return changed ?? _rows;
   }
 
   /// A streaming reply or a tool call whose arguments are still coming.
@@ -131,21 +146,20 @@ class ChatRowsCache {
     _ => false,
   };
 
-  /// [rows] with the row showing draft [before] showing [after] instead, or
-  /// null when that row is not a plain draft row. Running drafts are not
+  /// The replacement index and row, or null when the draft cannot be
+  /// replaced without deriving rows again. Running drafts are not
   /// folded, given a copy action or a card (a draft call has no result yet),
   /// and the number of calls in a run is unchanged: nothing else moves.
-  List<ChatRow>? _replaceDraft(List<ChatRow> rows, ChatItem before, ChatItem after) {
+  (int, ChatRow)? _draftReplacement(List<ChatRow> rows, ChatItem before, ChatItem after) {
     final at = _index[before.key];
     if (at != null) {
-      if (at < _unchangedPrefix!) _unchangedPrefix = at;
       switch ((rows[at], after)) {
         case (final AssistantRow row, final AssistantChatItem after)
             when !row.showActions && row.footnote == null && _sameDraft(row.item, before):
-          return [...rows]..[at] = AssistantRow(after);
+          return (at, AssistantRow(after));
         case (final ToolCallRow row, final ToolChatItem after)
             when row.card == ToolCardPlacement.inline && _sameDraft(row.item, before):
-          return [...rows]..[at] = ToolCallRow(after);
+          return (at, ToolCallRow(after));
         default:
           return null;
       }
@@ -158,9 +172,8 @@ class ChatRowsCache {
         // Another group (an earlier run of calls) may hold the draft.
         if (j < 0) continue;
         if (!_sameDraft(group.tools[j], before)) return null;
-        if (i < _unchangedPrefix!) _unchangedPrefix = i;
         final tools = [...group.tools]..[j] = after;
-        return [...rows]..[i] = ToolGroupRow(tools, live: group.live);
+        return (i, ToolGroupRow(tools, live: group.live));
       }
     }
     return null;

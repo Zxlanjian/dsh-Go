@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * [java.lang.Process] for one helper launch. The helper's stdout/stderr are real pipes carried
  * over Binder; the output stream is supervisor lifetime only (writing is ignored, closing ends
- * the helper's PID namespace and reaps the tree). The real exit code arrives on a dedicated
+ * the helper's owned process group). The real exit code arrives on a dedicated
  * status pipe: a blocking 4-byte read with EOF meaning transport lost, so there is no polling.
  * On exit the Shizuku binding is released. waitFor propagates [InterruptedException].
  */
@@ -63,7 +63,7 @@ internal class KernelChrootProcess(
     override fun isAlive(): Boolean = !finished
 
     override fun destroy() {
-        // Closing our supervisor-lifetime stdin end exits the helper's PID namespace (reaps tree).
+        // Closing our supervisor-lifetime stdin end requests process-group teardown.
         runCatching { stdinStream.close() }
         runCatching { link.call(Bundle().apply { putString("op", "stop"); putString("handle", handle) }) }
     }
@@ -113,7 +113,7 @@ internal class KernelChrootProcess(
         if (released.compareAndSet(false, true)) runCatching { release() }
     }
 
-    /** Supervisor lifetime only: writes are discarded, close() ends the helper PID namespace. */
+    /** Supervisor lifetime only: writes are discarded, close() requests process-group teardown. */
     private class LifetimeStdin(pfd: ParcelFileDescriptor) : OutputStream() {
         private val sink = ParcelFileDescriptor.AutoCloseOutputStream(pfd)
 

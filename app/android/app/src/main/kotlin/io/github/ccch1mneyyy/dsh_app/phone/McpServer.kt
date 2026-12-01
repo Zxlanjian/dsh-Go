@@ -126,6 +126,10 @@ class McpServer(
                     PhoneCaller.parse(meta[PhoneCaller.META_KEY])
                         ?: return Dispatch.Reply(error(id, INVALID_PARAMS, "Invalid phone caller context"))
                 } else null
+                if (name == PhoneToolCatalog.ANDROID_SHELL && params.containsKey("arguments") && params["arguments"] !is Map<*, *>) {
+                    val rejected = PhoneAndroidShell.Rejected("arguments", "expectedObject")
+                    return Dispatch.Reply(result(id, toolResult(ToolOutput(Json.write(rejected.receipt()), isError = true))))
+                }
                 Dispatch.Call(id, name, args, caller, this)
             }
             else -> Dispatch.Reply(error(id, METHOD_NOT_FOUND, "Method not found"))

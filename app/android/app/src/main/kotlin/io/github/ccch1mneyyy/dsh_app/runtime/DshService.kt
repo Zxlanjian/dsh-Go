@@ -74,6 +74,7 @@ class DshService : Service() {
                     running = false
                     stopForegroundCompat()
                 }
+                refreshWakeLock(controller.phase)
                 postInstallAlert(this, intent.getBooleanExtra(EXTRA_INSTALL_OK, true))
             }
             ACTION_PHONE_STOP -> {
@@ -106,6 +107,7 @@ class DshService : Service() {
                         protection.detach(this)
                         running = false
                         stopForegroundCompat()
+                        refreshWakeLock(controller.phase)
                     }
                 }
             }
@@ -119,6 +121,7 @@ class DshService : Service() {
                 registerNetworkCallback(controller)
                 logBackgroundPolicy(controller)
                 controller.startProcess()
+                refreshWakeLock(controller.phase)
             }
         }
         // A newer accepted command may still be waiting for onStartCommand, including a no-op stop.
@@ -138,8 +141,7 @@ class DshService : Service() {
             runCatching { cm.unregisterNetworkCallback(callback) }
         }
         networkCallback = null
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
+        releaseWakeLock()
         super.onDestroy()
     }
 
@@ -195,6 +197,20 @@ class DshService : Service() {
             )
         }.getOrNull() ?: return
         controller.note(line)
+    }
+
+    // Called on the main thread by the existing phase and preference refresh paths.
+    internal fun refreshWakeLock(phase: RuntimeController.Phase) {
+        if (RuntimeWakeLockPolicy.shouldHold(installSink != null, running, phase == RuntimeController.Phase.STARTING, protection.allowCpuSleep)) {
+            acquireWakeLock()
+        } else {
+            releaseWakeLock()
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
     }
 
     private fun acquireWakeLock() {

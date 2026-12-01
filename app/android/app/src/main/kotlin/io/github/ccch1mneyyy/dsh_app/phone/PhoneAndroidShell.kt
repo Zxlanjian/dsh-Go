@@ -1,6 +1,6 @@
 package io.github.ccch1mneyyy.dsh_app.phone
 
-/** The native backend is selected only by App settings, never by model arguments. */
+/** Executes through the native backend with the requested identity subject to its authorization. */
 fun interface PhoneShellExecutor {
     fun execute(ownerId: Long, command: String, timeoutMs: Long, identity: String?, stillWanted: () -> Boolean,
                 confirm: (String, Int) -> Decision): Map<String, Any?>
@@ -14,26 +14,34 @@ object PhoneAndroidShell {
 
     /** 本轮允许 key for shell commands (they have no target app). */
     const val GRANT = "android-shell"
-    data class Request(val command: String, val timeoutMs: Long, val identity: String? = null)
+    sealed interface Input
+    data class Request(val command: String, val timeoutMs: Long, val identity: String? = null) : Input
+    data class Rejected(val field: String, val reason: String) : Input {
+        fun receipt(): Map<String, Any?> = failure("invalidArguments") + mapOf(
+            "rejectedStage" to "arguments", "field" to field, "reason" to reason,
+        )
+    }
 
-    fun parse(args: Args): Request? {
-        if (!args.onlyKeys("command", "timeout_ms", "identity")) return null
-        val command = args.strictText("command") ?: return null
-        if (!validCommand(command)) return null
-        val timeout = if (args.provided("timeout_ms")) args.strictInt("timeout_ms")?.toLong() ?: return null
-            else DEFAULT_TIMEOUT_MS
-        if (timeout !in 100L..MAX_TIMEOUT_MS) return null
+    fun parse(args: Args): Input {
+        if (!args.onlyKeys("command", "timeout_ms", "identity")) return Rejected("arguments", "unknownKey")
+        if (!args.provided("command")) return Rejected("command", "required")
+        val command = args.strictText("command") ?: return Rejected("command", "expectedString")
+        if (command.isBlank()) return Rejected("command", "blank")
+        if (command.toByteArray(Charsets.UTF_8).size > MAX_COMMAND_BYTES) return Rejected("command", "tooLong")
+        if (command.any {
+            (it.code < 32 && it !in "\n\r\t") || it.code in 0x7f..0x9f ||
+                it.code == 0x061c || it.code in 0x200e..0x200f || it.code in 0x202a..0x202e || it.code in 0x2066..0x2069
+        }) return Rejected("command", "forbiddenCharacter")
+        val timeout = if (args.provided("timeout_ms")) {
+            args.strictInt("timeout_ms")?.toLong() ?: return Rejected("timeout_ms", "expectedBoundedInteger")
+        } else DEFAULT_TIMEOUT_MS
+        if (timeout !in 100L..MAX_TIMEOUT_MS) return Rejected("timeout_ms", "outOfRange")
         val identity = if (args.provided("identity")) {
-            args.strictText("identity")?.takeIf { it == "shizuku" || it == "root" } ?: return null
+            args.strictText("identity")?.takeIf { it == "shizuku" || it == "root" }
+                ?: return Rejected("identity", "unsupportedValue")
         } else null
         return Request(command, timeout, identity)
     }
-
-    fun validCommand(command: String): Boolean = command.isNotBlank() &&
-        command.toByteArray(Charsets.UTF_8).size <= MAX_COMMAND_BYTES && command.none {
-            (it.code < 32 && it !in "\n\r\t") || it.code in 0x7f..0x9f ||
-                it.code == 0x061c || it.code in 0x200e..0x200f || it.code in 0x202a..0x202e || it.code in 0x2066..0x2069
-        }
 
     fun failure(code: String): Map<String, Any?> = linkedMapOf(
         "started" to false, "backend" to null, "uid" to null, "exitCode" to null,

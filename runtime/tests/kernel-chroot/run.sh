@@ -2,9 +2,9 @@
 # Host-side smoke tests for the kernel-chroot launcher (runtime/kernel-chroot/src/dshchroot.c).
 #
 # Non-privileged checks (argument / path validation) always run. The real containment checks
-# (chroot, uid/gid drop, zero caps + no_new_privs, /dev staging, PID-namespace teardown after
+# (chroot, uid/gid drop, zero caps + no_new_privs, /dev staging, process-group teardown after
 # stdin EOF and after SIGKILL of the outer process) need the host to be root WITH CAP_SYS_ADMIN
-# (mount + PID namespace) and mknod-free device binds. When that is unavailable the script
+# (mount namespace) and mknod-free device binds. When that is unavailable the script
 # prints an explicit SKIP and exits 0 — unless REQUIRE_PRIVILEGED=1, in which case a missing
 # capability is a hard failure (so CI never silently skips).
 #
@@ -57,12 +57,12 @@ run_case "reject non-numeric uid"     "dshchroot: uid"           "$BIN" /tmp not
 
 # --- Privileged gate ---
 have_priv=0
-if [ "$(id -u)" = 0 ] && unshare -m -p -f true 2>/dev/null; then have_priv=1; fi
+if [ "$(id -u)" = 0 ] && unshare -m true 2>/dev/null; then have_priv=1; fi
 if [ "$have_priv" != 1 ]; then
     if [ "${REQUIRE_PRIVILEGED:-0}" = 1 ]; then
-        bad "privileged tests required but no root+CAP_SYS_ADMIN (mount + PID namespace) here"
+        bad "privileged tests required but no root+CAP_SYS_ADMIN (mount namespace) here"
     else
-        sk "privileged tests need root + CAP_SYS_ADMIN (mount + PID namespace); not available here"
+        sk "privileged tests need root + CAP_SYS_ADMIN (mount namespace); not available here"
     fi
     done_; exit $?
 fi

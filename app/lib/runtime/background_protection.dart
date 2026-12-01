@@ -4,6 +4,7 @@ class BackgroundProtection {
     required this.supported,
     this.audioEnabled = false,
     this.locationEnabled = false,
+    this.allowCpuSleep,
     this.audioActive = false,
     this.locationActive = false,
     this.locationAuthorization,
@@ -21,6 +22,7 @@ class BackgroundProtection {
           supported: map['supported'] == true,
           audioEnabled: map['audioEnabled'] == true,
           locationEnabled: map['locationEnabled'] == true,
+          allowCpuSleep: map['allowCpuSleep'] as bool?,
           audioActive: map['audioActive'] == true,
           locationActive: map['locationActive'] == true,
           locationAuthorization: map['locationAuthorization'] as String?,
@@ -35,6 +37,8 @@ class BackgroundProtection {
   final bool supported;
   final bool audioEnabled;
   final bool locationEnabled;
+  // Null on older or non-Android hosts: they do not implement this switch.
+  final bool? allowCpuSleep;
   final bool audioActive;
   final bool locationActive;
   final String? locationAuthorization;

@@ -1,5 +1,7 @@
 {
   "@@locale": "zh",
+  "androidBackgroundAllowCpuSleep": "锁屏时允许 CPU 休眠",
+  "androidBackgroundAllowCpuSleepHint": "引擎启动、安装和更新时仍保持唤醒。开启后，锁屏任务和定时触发可能延迟。",
   "androidBackgroundProtectionTitle": "增强保活",
   "androidBackgroundProtectionAudioHint": "有本机任务时在后台播放静音音频，可能增加耗电。",
   "androidBackgroundProtectionLocationHint": "使用粗略位置，可能增加耗电；不保存或发送坐标。关闭后停止定位，但不撤回系统权限。",

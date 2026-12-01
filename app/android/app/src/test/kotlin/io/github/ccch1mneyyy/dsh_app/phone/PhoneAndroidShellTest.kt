@@ -75,7 +75,7 @@ class PhoneAndroidShellTest {
     }
 
     private fun parse(command: Any?, extra: Map<String, Any?> = emptyMap()) =
-        PhoneAndroidShell.parse(Args(mapOf("command" to command) + extra))
+        PhoneAndroidShell.parse(Args(mapOf("command" to command) + extra)) as? PhoneAndroidShell.Request
 
     @Test fun parserPreservesTheEntireCommandAndUsesBoundedDefaultTimeout() {
         val command = " \tprintf '%s\n' 'a;b'\r\nprintf done\n "
@@ -89,7 +89,7 @@ class PhoneAndroidShellTest {
     @Test fun commandRequiresARealNonblankStringAndOnlyDocumentedKeys() {
         for (command in listOf(null, true, 1, 1L, listOf("id"), "", " \t\r\n"))
             assertNull("must reject command=$command", parse(command))
-        assertNull(PhoneAndroidShell.parse(Args(emptyMap())))
+        assertEquals(PhoneAndroidShell.Rejected("command", "required"), PhoneAndroidShell.parse(Args(emptyMap())))
         for (key in listOf("backend", "uid", "background", "screen", "max_output_bytes", "confirm"))
             assertNull("must reject extra key $key", parse("id", mapOf(key to null)))
     }
@@ -120,14 +120,57 @@ class PhoneAndroidShellTest {
 
     @Test fun invalidArgumentsNeverReachBackendOrConfirmation() {
         Fixture().use { f ->
-            for (extra in listOf(mapOf("timeout_ms" to "100"), mapOf("timeout_ms" to null), mapOf("uid" to 0))) {
-                val out = f.call(extra = extra)
+            val cases = listOf(
+                Triple(Args(mapOf("command" to 1)), "command", "expectedString"),
+                Triple(Args(mapOf("command" to " ")), "command", "blank"),
+                Triple(Args(mapOf("command" to "测".repeat(683))), "command", "tooLong"),
+                Triple(Args(mapOf("command" to "test\u0000")), "command", "forbiddenCharacter"),
+                Triple(Args(mapOf("command" to "test", "timeout_ms" to 99)), "timeout_ms", "outOfRange"),
+                Triple(Args(mapOf("command" to "test", "identity" to "unknown")), "identity", "unsupportedValue"),
+            )
+            for ((args, field, reason) in cases) {
+                assertEquals(PhoneAndroidShell.Rejected(field, reason), PhoneAndroidShell.parse(args))
+            }
+            val command = "test-receipt-not-echoed"
+            val malformed = listOf(
+                Triple(mapOf("timeout_ms" to "100"), "timeout_ms", "expectedBoundedInteger"),
+                Triple(mapOf("timeout_ms" to null), "timeout_ms", "expectedBoundedInteger"),
+                Triple(mapOf("unexpected-key" to 0), "arguments", "unknownKey"),
+            )
+            for ((extra, field, reason) in malformed) {
+                val out = f.call(command, extra)
                 assertTrue(out.isError)
-                assertEquals("invalidArguments", (Json.parse(out.text) as Map<*, *>)["errorCode"])
+                val receipt = Json.parse(out.text) as Map<*, *>
+                assertEquals("invalidArguments", receipt["errorCode"])
+                assertEquals("arguments", receipt["rejectedStage"])
+                assertEquals(field, receipt["field"])
+                assertEquals(reason, receipt["reason"])
+                assertEquals(false, receipt["started"])
+                assertEquals(false, receipt["timedOut"])
+                assertFalse(receipt.containsKey("jobId"))
+                assertFalse(out.text.contains(command))
+                assertFalse(out.text.contains("unexpected-key"))
             }
             assertEquals(0, f.executorCalls)
             assertTrue(f.asks.isEmpty())
         }
+    }
+
+    @Test fun malformedMcpArgumentObjectsReturnTheSameReceiptWithoutCallingTheTool() {
+        var dispatched = 0
+        val server = McpServer(emptyList(), { _, _, _ -> dispatched++; ToolOutput("unexpected") })
+        for (arguments in listOf(null, "test-argument-not-echoed", listOf("id"))) {
+            val wire = Json.write(mapOf("jsonrpc" to "2.0", "id" to 1, "method" to "tools/call",
+                "params" to mapOf("name" to PhoneToolCatalog.ANDROID_SHELL, "arguments" to arguments)))
+            val line = server.handle(wire)!!
+            val result = (Json.parse(line) as Map<*, *>)["result"] as Map<*, *>
+            assertEquals(true, result["isError"])
+            val content = (result["content"] as List<*>).single() as Map<*, *>
+            val receipt = Json.parse(content["text"] as String) as Map<*, *>
+            assertEquals(PhoneAndroidShell.Rejected("arguments", "expectedObject").receipt(), receipt)
+            assertFalse(line.contains("test-argument-not-echoed"))
+        }
+        assertEquals(0, dispatched)
     }
 
     @Test fun completeCommandBackendUidAndOriginalOwnerAppearInOneCommandPromptOnly() {

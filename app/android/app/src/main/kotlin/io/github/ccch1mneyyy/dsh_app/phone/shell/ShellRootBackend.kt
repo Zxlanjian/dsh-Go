@@ -1,6 +1,7 @@
 package io.github.ccch1mneyyy.dsh_app.phone.shell
 
 import android.content.Context
+import java.io.IOException
 
 /**
  * Direct root channel: `su -c` starts the same app_process shell server as self-ADB, but as
@@ -29,9 +30,10 @@ internal class ShellRootBackend(private val context: Context, private val onChan
             return ShellConnection(errorCode = "rootStartFailed")
         }
         val candidate = ShellLink.root(process)
-        if (!candidate.probe()) {
+        val verified = try { candidate.probe() } catch (_: IOException) { false }
+        if (!verified) {
             candidate.close()
-            return ShellConnection(errorCode = "rootStartFailed")
+            return ShellConnection(errorCode = if (wanted()) "rootStartFailed" else "cancelled")
         }
         synchronized(guard) {
             if (!wanted()) { candidate.close(); return ShellConnection(errorCode = "cancelled") }

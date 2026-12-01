@@ -132,6 +132,14 @@ class _KeepRunningGuideState extends _ProtectionPageState<_KeepRunningGuide> {
       title: l10n.androidBackgroundProtectionTitle,
       footer: Text(l10n.backgroundProtectionDescription),
       children: [
+        if (protection.allowCpuSleep case final bool allowCpuSleep)
+          SettingsSwitchTile(
+            key: const ValueKey('background-protection-allow-cpu-sleep'),
+            title: l10n.androidBackgroundAllowCpuSleep,
+            subtitle: l10n.androidBackgroundAllowCpuSleepHint,
+            value: allowCpuSleep,
+            onChanged: readFailed || _updating ? null : (value) => unawaited(_setProtection(allowCpuSleep: value)),
+          ),
         ..._audioAndLocationSwitches(protection, android: true),
         SettingsTile(
           key: const ValueKey('background-protection-status'),
@@ -217,7 +225,12 @@ class _KeepRunningGuideState extends _ProtectionPageState<_KeepRunningGuide> {
 abstract class _ProtectionPageState<T extends ConsumerStatefulWidget> extends ConsumerState<T> {
   bool _updating = false;
 
-  Future<void> _setProtection({bool? audioEnabled, bool? locationEnabled, bool? taskEnabled}) async {
+  Future<void> _setProtection({
+    bool? audioEnabled,
+    bool? locationEnabled,
+    bool? taskEnabled,
+    bool? allowCpuSleep,
+  }) async {
     if (_updating) return;
     setState(() => _updating = true);
     var failed = false;
@@ -228,6 +241,7 @@ abstract class _ProtectionPageState<T extends ConsumerStatefulWidget> extends Co
             audioEnabled: audioEnabled,
             locationEnabled: locationEnabled,
             taskEnabled: taskEnabled,
+            allowCpuSleep: allowCpuSleep,
           );
       failed = result == null || !result.supported;
     } catch (_) {
@@ -243,7 +257,8 @@ abstract class _ProtectionPageState<T extends ConsumerStatefulWidget> extends Co
           !actual.supported ||
           (audioEnabled != null && actual.audioEnabled != audioEnabled) ||
           (locationEnabled != null && actual.locationEnabled != locationEnabled) ||
-          (taskEnabled != null && actual.taskEnabled != taskEnabled);
+          (taskEnabled != null && actual.taskEnabled != taskEnabled) ||
+          (allowCpuSleep != null && actual.allowCpuSleep != allowCpuSleep);
     } catch (_) {
       failed = true;
     }

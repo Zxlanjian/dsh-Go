@@ -25,6 +25,7 @@ void main() {
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final l10n = lookupL10n(AppLocale.zhCN);
   const audio = ValueKey('background-protection-audio');
+  const allowCpuSleep = ValueKey('background-protection-allow-cpu-sleep');
   const location = ValueKey('background-protection-location');
   const task = ValueKey('background-protection-task');
   const status = ValueKey('background-protection-status');
@@ -289,11 +290,33 @@ void main() {
       expect(calls.where((call) => call.method == 'backgroundProtection'), hasLength(1));
     });
 
+    testWidgets('the CPU sleep switch shows the confirmed native preference', (tester) async {
+      actual = {'supported': true, 'allowCpuSleep': false};
+      await pump(tester, os: 'android');
+      expect(toggle(tester, allowCpuSleep).value, isFalse);
+
+      final pending = Completer<Object?>();
+      update = (call) => pending.future;
+      await tester.ensureVisible(find.byKey(allowCpuSleep));
+      await tester.tap(find.byKey(allowCpuSleep));
+      await tester.pump();
+      expect(toggle(tester, allowCpuSleep).value, isFalse);
+      expect(calls.singleWhere((call) => call.method == 'setBackgroundProtection').arguments, {'allowCpuSleep': true});
+
+      actual = {...actual!, 'allowCpuSleep': true};
+      pending.complete(actual);
+      await tester.pumpAndSettle();
+      expect(toggle(tester, allowCpuSleep).value, isTrue);
+      expect(toggle(tester, audio).value, isFalse);
+      expect(toggle(tester, location).value, isFalse);
+    });
+
     testWidgets('supported hosts show separate off switches for local and remote protection', (tester) async {
       actual = {'supported': true, 'locationAuthorization': 'notDetermined'};
       await pump(tester, os: 'android');
       expect(find.text(l10n.pluginsAllowHighPower), findsOneWidget);
       expect(find.byType(SettingsSwitchTile), findsNWidgets(4));
+      expect(find.byKey(allowCpuSleep), findsNothing);
       expect(toggle(tester, remoteAudio).value, isFalse);
       expect(toggle(tester, remoteLocation).value, isFalse);
       expect(toggle(tester, audio).value, isFalse);

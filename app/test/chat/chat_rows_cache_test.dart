@@ -110,6 +110,36 @@ void main() {
     }
   });
 
+  test('a publish with multiple changed drafts copies the row list just once', () {
+    final history = [for (var i = 0; i < 1000; i++) assistant(i, 'History $i')];
+    ChatState snapshot(int n) => ChatState(
+      running: true,
+      items: [
+        ...history,
+        assistant(1000, 'Draft $n', streaming: true),
+        for (var i = 0; i < 3; i++)
+          ToolChatItem(callId: 'call$i', name: 'read', arguments: '$n/$i', status: ToolStatus.streaming),
+      ],
+    );
+    final cache = ChatRowsCache();
+    final first = check(cache, snapshot(0));
+    final index = cache.index;
+    final firstShape = first.map(shape).toList();
+    final derived = debugDeriveRowsCount;
+    expect(first.whereType<ToolGroupRow>(), hasLength(1));
+    final after = check(cache, snapshot(1));
+    expect(cache.debugRowListCopies, 1);
+    expect(cache.unchangedPrefix, history.length);
+    expect(cache.index, same(index));
+    for (var i = 0; i < history.length; i++) {
+      expect(after[i], same(first[i]));
+    }
+    expect(first.map(shape).toList(), firstShape, reason: 'old rows were not mutated');
+    expect(cache.update(snapshot(1), foldTurns: false), same(after));
+    expect(cache.debugRowListCopies, 1, reason: 'equal drafts do not allocate');
+    expect(debugDeriveRowsCount - derived, 1, reason: 'only the test oracle derived again');
+  });
+
   test('streaming tool arguments keep every other row: alone, after thinking, in a live group', () {
     ToolChatItem call(String id, String args, {ToolStatus status = ToolStatus.streaming}) =>
         ToolChatItem(callId: id, name: 'bash', arguments: args, status: status);

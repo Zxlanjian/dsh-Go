@@ -34,8 +34,7 @@
  *       EOF it killpg(-getpgrp(), SIGKILL)s the group (guest + descendants + itself).
  *
  *   guest (child of the reaper, same process group)
- *     - closes the read end; writes the app SELinux exec context via the *host* procfs
- *       (/proc/self/attr/exec) BEFORE chroot — no libselinux, no guest /sys, no guest lib;
+ *     - closes the read end; retains the launch SELinux domain (no exec transition);
  *     - opens the trusted host /dev/null for the guest's stdin;
  *     - stages a minimal /dev in a tmpfs inside this private namespace (masking /mnt) by
  *       freshly creating empty files and MS_BIND-ing the host /dev/{null,zero,full,random,
@@ -337,11 +336,11 @@ static void drop_privileges(uid_t uid) {
     if (prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1) die("nnp-verify", EPERM);
 }
 
-/* The guest process: set exec context, stage /dev+/proc, chroot, drop, exec. Never returns. */
+/* The guest process: stage /dev+/proc, chroot, drop credentials, exec. Never returns. */
 static _Noreturn void guest_exec(int rootfs_fd, uid_t uid, const char *selinux_context,
                                  char **guest_argv) {
     if (sigprocmask(SIG_SETMASK, &original_mask, NULL) != 0) die("guest-sigmask", errno);
-    /* 1. SELinux exec context via host procfs, before chroot, while still root. */
+    /* 1. Retain the launch SELinux domain (the ABI context is not applied). */
     set_app_execcon(selinux_context);
 
     /* 2. Open the trusted host /dev/null for the guest's stdin before chroot. */

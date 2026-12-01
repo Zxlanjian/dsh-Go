@@ -58,10 +58,13 @@ class KernelChrootService(context: Context) : Binder(), IKernelChroot {
             reply?.writeException(error)
             return true
         }
-        reply?.writeNoException()
-        reply?.writeBundle(result)
-        // writeBundle duplicated the app-facing fds into the reply Parcel; our copies can go now.
-        closeTransferred(result)
+        try {
+            reply?.writeNoException()
+            reply?.writeBundle(result)
+        } finally {
+            // The Parcel owns any copies it took; always close our originals.
+            closeTransferred(result)
+        }
         return true
     }
 
@@ -213,7 +216,7 @@ internal class KernelChrootServiceHost(private val context: Context) {
         val target = synchronized(guard) { job?.takeIf { it.handle == handle } }
         if (target != null) {
             if (target.error == null) target.error = KernelChrootWire.CANCELLED
-            // Closing the helper's stdin end (fd0) exits its PID namespace and reaps its tree.
+            // Closing the helper's stdin end (fd0) requests teardown of its owned process group.
             runCatching { target.child?.outputStream?.close() }
             graceKill(target)
         }
@@ -268,7 +271,7 @@ internal class KernelChrootServiceHost(private val context: Context) {
             } catch (_: Exception) {
             } finally {
                 runCatching { input.close() }
-                runCatching { child.outputStream.close() } // EOF: exit PID namespace, reap the tree
+                runCatching { child.outputStream.close() } // EOF: request process-group teardown
                 graceKill(target)
             }
         }, "dsh-chroot-life").apply { isDaemon = true; start() }
